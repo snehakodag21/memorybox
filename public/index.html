@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MemoryBox — Personal Digital Memory & Life Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- AUTHENTICATION GATE (Sign In / Create Account) -->
+  <div class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <div class="brand" style="justify-content:center; margin-bottom: 14px;">
+        <div class="brand-badge" aria-hidden="true">MB</div>
+        <div>
+          <h1 class="brand-title">MemoryBox</h1>
+          <p class="brand-subtitle">Private Life Archive</p>
+        </div>
+      </div>
+
+      <p class="auth-tagline">Your personal digital vault for memories, albums, diary reflections, and documents.</p>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="showLoginTab">Sign In</button>
+        <button type="button" class="auth-tab" id="showSignupTab">Create Account</button>
+      </div>
+
+      <div class="auth-error hidden" id="authError" role="alert"></div>
+
+      <form id="loginForm" class="modal-form">
+        <div class="form-field">
+          <label for="loginEmail">Email Address</label>
+          <input type="email" id="loginEmail" required placeholder="you@example.com" autocomplete="email" />
+        </div>
+        <div class="form-field">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" required placeholder="Enter your password" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Sign In to My Archive</button>
+      </form>
+
+      <form id="signupForm" class="modal-form hidden">
+        <div class="form-field">
+          <label for="signupName">Your Name</label>
+          <input type="text" id="signupName" required placeholder="e.g., Sneha" minlength="2" autocomplete="name" />
+        </div>
+        <div class="form-field">
+          <label for="signupEmail">Email Address</label>
+          <input type="email" id="signupEmail" required placeholder="you@example.com" autocomplete="email" />
+        </div>
+        <div class="form-field">
+          <label for="signupPassword">Password (min 6 characters)</label>
+          <input type="password" id="signupPassword" required minlength="6" placeholder="Choose a password" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="signupSubmitBtn">Create My MemoryBox</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell hidden" id="appShell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">MB</div>
+        <div>
+          <h1 class="brand-title">MemoryBox</h1>
+          <p class="brand-subtitle">Private Life Archive</p>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Primary">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon" aria-hidden="true">✦</span>
+          <span>On This Day</span>
+        </button>
+        <button class="nav-item" data-view="memories">
+          <span class="nav-icon" aria-hidden="true">◫</span>
+          <span>All Memories</span>
+        </button>
+        <button class="nav-item" data-view="albums">
+          <span class="nav-icon" aria-hidden="true">▤</span>
+          <span>Digital Albums</span>
+        </button>
+        <button class="nav-item" data-view="timeline">
+          <span class="nav-icon" aria-hidden="true">⧖</span>
+          <span>Yearly Timeline</span>
+        </button>
+        <button class="nav-item" data-view="diary">
+          <span class="nav-icon" aria-hidden="true">✎</span>
+          <span>Personal Diary</span>
+        </button>
+        <button class="nav-item" data-view="reminders">
+          <span class="nav-icon" aria-hidden="true">★</span>
+          <span>Reminders</span>
+          <span class="nav-pill" id="upcomingReminderBadge">0</span>
+        </button>
+        <button class="nav-item" data-view="documents">
+          <span class="nav-icon" aria-hidden="true">▣</span>
+          <span>Document Vault</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="user-card-info">
+            <strong id="currentUserName">Archive Owner</strong>
+            <span id="currentUserEmail"></span>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn">Sign Out</button>
+        </div>
+        <div class="privacy-card">
+          <div class="privacy-row">
+            <span>Privacy Blur</span>
+            <label class="switch">
+              <input type="checkbox" id="privacyBlurToggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <p class="privacy-hint">Blur private diary entries &amp; documents when someone is nearby.</p>
+        </div>
+        <button class="btn btn-ghost btn-sm btn-full" id="resetDemoBtn" title="Restore sample archive data">
+          Reset Sample Archive
+        </button>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">☰</button>
+          <div>
+            <h2 class="page-title" id="pageTitle">On This Day</h2>
+            <p class="page-date" id="todayDateLabel"></p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary" id="quickDiaryBtn">+ Diary Entry</button>
+          <button class="btn btn-primary" id="quickMemoryBtn">+ Save Memory</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- VIEW 1: DASHBOARD / ON THIS DAY -->
+        <section class="view active" id="view-dashboard">
+          <!-- Stats Row -->
+          <div class="stats-grid" id="statsGrid"></div>
+
+          <!-- Signature Feature: On This Day -->
+          <div class="on-this-day-hero">
+            <div class="otd-header">
+              <div>
+                <span class="pill-badge">Automatic Flashback</span>
+                <h3>On This Day in Past Years</h3>
+                <p id="otdSubtitle">Memories saved on this exact date across previous years.</p>
+              </div>
+              <div class="otd-date-pill" id="otdDateBadge"></div>
+            </div>
+            <div class="otd-grid" id="onThisDayGrid"></div>
+          </div>
+
+          <!-- Upcoming Reminders & Recent Memories Preview -->
+          <div class="dashboard-split">
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Upcoming Birthdays &amp; Anniversaries</h3>
+                <button class="link-btn" data-jump-view="reminders">View all →</button>
+              </div>
+              <div id="dashboardRemindersList" class="compact-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Latest Diary Reflection</h3>
+                <button class="link-btn" data-jump-view="diary">Open diary →</button>
+              </div>
+              <div id="dashboardDiaryPreview"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: ALL MEMORIES & SEARCH -->
+        <section class="view" id="view-memories">
+          <div class="filter-bar panel">
+            <div class="filter-group filter-search">
+              <label for="memorySearchInput">Search</label>
+              <input type="text" id="memorySearchInput" placeholder="Search title, story, or person (e.g. Mom, Goa)..." />
+            </div>
+            <div class="filter-group">
+              <label for="memoryCategoryFilter">Category</label>
+              <select id="memoryCategoryFilter">
+                <option value="all">All Categories</option>
+                <option value="Family">Family</option>
+                <option value="Travel">Travel</option>
+                <option value="Friends">Friends</option>
+                <option value="Milestone">Milestone</option>
+                <option value="Everyday">Everyday</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="memoryPersonFilter">Person</label>
+              <select id="memoryPersonFilter">
+                <option value="all">Everyone</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="memoryDateFilter">Exact Date</label>
+              <input type="date" id="memoryDateFilter" />
+            </div>
+            <div class="filter-actions">
+              <button class="btn btn-ghost btn-sm" id="clearMemoryFiltersBtn">Clear</button>
+            </div>
+          </div>
+
+          <div class="active-album-banner hidden" id="activeAlbumBanner">
+            <span>Showing album: <strong id="activeAlbumName"></strong></span>
+            <button class="btn btn-ghost btn-sm" id="clearAlbumFilterBtn">Show All Memories</button>
+          </div>
+
+          <div class="memories-grid" id="memoriesGrid"></div>
+        </section>
+
+        <!-- VIEW 3: DIGITAL ALBUMS -->
+        <section class="view" id="view-albums">
+          <div class="section-toolbar">
+            <p class="section-lead">Organize your favorite moments into curated keepsake collections.</p>
+            <button class="btn btn-primary" id="newAlbumBtn">+ New Album</button>
+          </div>
+          <div class="albums-grid" id="albumsGrid"></div>
+        </section>
+
+        <!-- VIEW 4: YEARLY TIMELINE -->
+        <section class="view" id="view-timeline">
+          <div class="section-toolbar">
+            <p class="section-lead">Walk back through your life chapter by chapter, grouped by year.</p>
+            <div class="year-jump-pills" id="yearJumpPills"></div>
+          </div>
+          <div class="timeline-container" id="timelineContainer"></div>
+        </section>
+
+        <!-- VIEW 5: PERSONAL DIARY -->
+        <section class="view" id="view-diary">
+          <div class="section-toolbar">
+            <p class="section-lead">Your private daily journal. Track thoughts, gratitude, and moods.</p>
+            <div class="toolbar-right">
+              <input type="text" id="diarySearchInput" class="inline-search" placeholder="Search diary entries..." />
+              <button class="btn btn-primary" id="newDiaryBtn">+ Write Entry</button>
+            </div>
+          </div>
+          <div class="diary-list" id="diaryList"></div>
+        </section>
+
+        <!-- VIEW 6: BIRTHDAY & ANNIVERSARY REMINDERS -->
+        <section class="view" id="view-reminders">
+          <div class="section-toolbar">
+            <p class="section-lead">Never miss an important birthday, anniversary, or yearly milestone.</p>
+            <button class="btn btn-primary" id="newReminderBtn">+ Add Reminder</button>
+          </div>
+          <div class="reminders-grid" id="remindersGrid"></div>
+        </section>
+
+        <!-- VIEW 7: IMPORTANT DOCUMENT STORAGE -->
+        <section class="view" id="view-documents">
+          <div class="section-toolbar">
+            <p class="section-lead">Keep IDs, certificates, medical records, and travel tickets organized in one place.</p>
+            <div class="toolbar-right">
+              <select id="docTypeFilter" class="inline-select">
+                <option value="all">All Document Types</option>
+                <option value="ID / Passport">ID / Passport</option>
+                <option value="Certificate">Certificate</option>
+                <option value="Medical">Medical</option>
+                <option value="Ticket / Receipt">Ticket / Receipt</option>
+                <option value="Other">Other</option>
+              </select>
+              <button class="btn btn-primary" id="newDocBtn">+ Add Document</button>
+            </div>
+          </div>
+          <div class="documents-grid" id="documentsGrid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT MEMORY -->
+  <div class="modal-backdrop hidden" id="memoryModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="memoryModalTitle">Save a New Memory</h3>
+        <button class="icon-btn" data-close-modal="memoryModal" aria-label="Close">✕</button>
+      </div>
+      <form id="memoryForm" class="modal-form">
+        <input type="hidden" id="memoryEditId" />
+        <div class="form-row">
+          <div class="form-field">
+            <label for="memoryTitle">Memory Title *</label>
+            <input type="text" id="memoryTitle" required placeholder="e.g., Sunset Walk at Marine Drive" />
+          </div>
+          <div class="form-field">
+            <label for="memoryDate">Date *</label>
+            <input type="date" id="memoryDate" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label for="memoryCategory">Category</label>
+            <select id="memoryCategory">
+              <option value="Family">Family</option>
+              <option value="Travel">Travel</option>
+              <option value="Friends">Friends</option>
+              <option value="Milestone">Milestone</option>
+              <option value="Everyday">Everyday</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="memoryAlbum">Album</label>
+            <select id="memoryAlbum">
+              <option value="">No Album</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="memoryPeople">People Tagged (comma-separated)</label>
+          <input type="text" id="memoryPeople" placeholder="e.g., Mom, Aarav, Riya" />
+        </div>
+        <div class="form-field">
+          <label for="memoryPhotoFile">Upload Photo (optional)</label>
+          <input type="file" id="memoryPhotoFile" accept="image/*" />
+          <p class="field-hint">Tip: You can also paste an image URL below.</p>
+          <input type="url" id="memoryPhotoUrl" placeholder="https://example.com/photo.jpg" />
+        </div>
+        <div class="form-field">
+          <label for="memoryStory">Story / Details *</label>
+          <textarea id="memoryStory" rows="4" required placeholder="What happened on this day? How did it feel?"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="memoryModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Memory</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: VIEW MEMORY DETAIL -->
+  <div class="modal-backdrop hidden" id="memoryDetailModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="detailTitle">Memory</h3>
+        <button class="icon-btn" data-close-modal="memoryDetailModal" aria-label="Close">✕</button>
+      </div>
+      <div id="memoryDetailBody" class="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE ALBUM -->
+  <div class="modal-backdrop hidden" id="albumModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create Digital Album</h3>
+        <button class="icon-btn" data-close-modal="albumModal" aria-label="Close">✕</button>
+      </div>
+      <form id="albumForm" class="modal-form">
+        <div class="form-field">
+          <label for="albumName">Album Name *</label>
+          <input type="text" id="albumName" required placeholder="e.g., College Memories" />
+        </div>
+        <div class="form-field">
+          <label for="albumDescription">Description</label>
+          <textarea id="albumDescription" rows="2" placeholder="Short note about this collection..."></textarea>
+        </div>
+        <div class="form-field">
+          <label for="albumColor">Cover Theme Color</label>
+          <select id="albumColor">
+            <option value="#d97757">Terracotta Warm</option>
+            <option value="#4f7765">Sage Forest</option>
+            <option value="#5b7297">Twilight Blue</option>
+            <option value="#9a6b8c">Vintage Plum</option>
+            <option value="#b88b4a">Golden Amber</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="albumModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Album</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: WRITE DIARY ENTRY -->
+  <div class="modal-backdrop hidden" id="diaryModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>New Diary Entry</h3>
+        <button class="icon-btn" data-close-modal="diaryModal" aria-label="Close">✕</button>
+      </div>
+      <form id="diaryForm" class="modal-form">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="diaryDate">Date *</label>
+            <input type="date" id="diaryDate" required />
+          </div>
+          <div class="form-field">
+            <label for="diaryMood">Mood</label>
+            <select id="diaryMood">
+              <option value="Grateful">Grateful</option>
+              <option value="Happy">Happy</option>
+              <option value="Calm">Calm</option>
+              <option value="Reflective">Reflective</option>
+              <option value="Excited">Excited</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="diaryTitle">Entry Title *</label>
+          <input type="text" id="diaryTitle" required placeholder="e.g., A quiet Sunday evening" />
+        </div>
+        <div class="form-field">
+          <label for="diaryContent">Your Thoughts *</label>
+          <textarea id="diaryContent" rows="5" required placeholder="Write freely about your day..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="diaryModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD REMINDER -->
+  <div class="modal-backdrop hidden" id="reminderModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Add Birthday or Anniversary</h3>
+        <button class="icon-btn" data-close-modal="reminderModal" aria-label="Close">✕</button>
+      </div>
+      <form id="reminderForm" class="modal-form">
+        <div class="form-field">
+          <label for="reminderTitle">Person or Event *</label>
+          <input type="text" id="reminderTitle" required placeholder="e.g., Mom's Birthday" />
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label for="reminderType">Type</label>
+            <select id="reminderType">
+              <option value="Birthday">Birthday</option>
+              <option value="Anniversary">Anniversary</option>
+              <option value="Special Event">Special Event</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="reminderDate">Date *</label>
+            <input type="date" id="reminderDate" required />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="reminderNote">Gift Idea / Note</label>
+          <input type="text" id="reminderNote" placeholder="e.g., Loves handmade photo frames" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="reminderModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Reminder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD DOCUMENT -->
+  <div class="modal-backdrop hidden" id="docModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Store Important Document</h3>
+        <button class="icon-btn" data-close-modal="docModal" aria-label="Close">✕</button>
+      </div>
+      <form id="docForm" class="modal-form">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="docTitle">Document Name *</label>
+            <input type="text" id="docTitle" required placeholder="e.g., B.Tech Degree Certificate" />
+          </div>
+          <div class="form-field">
+            <label for="docType">Document Type</label>
+            <select id="docType">
+              <option value="ID / Passport">ID / Passport</option>
+              <option value="Certificate">Certificate</option>
+              <option value="Medical">Medical</option>
+              <option value="Ticket / Receipt">Ticket / Receipt</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label for="docDate">Issue / Expiry Date</label>
+            <input type="date" id="docDate" />
+          </div>
+          <div class="form-field">
+            <label for="docRef">Reference / ID Number</label>
+            <input type="text" id="docRef" placeholder="Optional reference code" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="docFile">Attach Image or PDF (max 1.5 MB)</label>
+          <input type="file" id="docFile" accept="image/*,.pdf" />
+        </div>
+        <div class="form-field">
+          <label for="docNote">Notes</label>
+          <textarea id="docNote" rows="2" placeholder="Where is the physical original kept?"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="docModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save to Vault</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
