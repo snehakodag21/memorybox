@@ -105,7 +105,7 @@ router.post('/archive/seed', async (req, res, next) => {
 // ---- Memories ----
 router.post('/memories', async (req, res, next) => {
   try {
-    const { title, date, category, albumId, people, photo, story, unlockDate } = req.body || {};
+    const { title, date, category, albumId, people, photo, story, unlockDate, favorite } = req.body || {};
     if (!title || !date || !story) {
       return res.status(400).json({ error: 'Title, date, and story are required.' });
     }
@@ -122,7 +122,8 @@ router.post('/memories', async (req, res, next) => {
       people: Array.isArray(people) ? people : [],
       photo: photo || '',
       story,
-      unlockDate: cleanUnlockDate
+      unlockDate: cleanUnlockDate,
+      favorite: Boolean(favorite)
     });
     res.status(201).json({ memory: formatMemory(created) });
   } catch (err) {
@@ -145,7 +146,7 @@ router.put('/memories/:id', async (req, res, next) => {
       });
     }
 
-    const { title, date, category, albumId, people, photo, story, unlockDate } = req.body || {};
+    const { title, date, category, albumId, people, photo, story, unlockDate, favorite } = req.body || {};
     const cleanUnlockDate = String(unlockDate || '').trim();
     if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
       return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
@@ -162,7 +163,8 @@ router.put('/memories/:id', async (req, res, next) => {
           people: Array.isArray(people) ? people : [],
           photo: photo || '',
           story,
-          unlockDate: cleanUnlockDate
+          unlockDate: cleanUnlockDate,
+          favorite: typeof favorite === 'boolean' ? favorite : existing.favorite
         }
       },
       { new: true, runValidators: true }
@@ -179,6 +181,19 @@ router.delete('/memories/:id', async (req, res, next) => {
     const deleted = await Memory.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
     if (!deleted) return res.status(404).json({ error: 'Memory not found.' });
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/memories/:id/favorite', async (req, res, next) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid memory ID.' });
+    const existing = await Memory.findOne({ _id: req.params.id, userId: req.user.id });
+    if (!existing) return res.status(404).json({ error: 'Memory not found.' });
+    existing.favorite = !existing.favorite;
+    await existing.save();
+    res.json({ memory: formatMemory(existing) });
   } catch (err) {
     next(err);
   }

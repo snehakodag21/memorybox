@@ -1,17 +1,18 @@
 /* ==========================================================================
-   MemoryBox — Full-Stack Frontend Application Logic (Phase 2)
-   Connects to Express REST API & MongoDB Atlas with JWT Cookie Auth.
+   MemoryBox — Reference Editorial UI + Full-Stack MongoDB Logic
    ========================================================================== */
 
 const VIEW_TITLES = {
-  dashboard: 'On This Day',
-  memories: 'All Memories',
-  albums: 'Digital Albums',
-  timeline: 'Yearly Memory Timeline',
-  capsules: 'Time Capsules',
-  diary: 'Personal Diary',
-  reminders: 'Birthday & Anniversary Reminders',
-  documents: 'Important Document Vault'
+  dashboard: 'A place for your moments',
+  memories: 'My Memories',
+  albums: 'Albums',
+  diary: 'My Journal',
+  timeline: 'Life Timeline',
+  onthisday: 'On This Day',
+  reminders: 'Special Dates',
+  capsules: 'Time Capsule',
+  documents: 'Document Vault',
+  settings: 'Settings'
 };
 
 let currentUser = null;
@@ -25,6 +26,8 @@ let state = {
 
 let activeView = 'dashboard';
 let activeAlbumId = null;
+let homeFavoritesOnly = false;
+let memoriesFavoritesOnly = false;
 
 // ---------- Helpers ----------
 
@@ -46,11 +49,21 @@ function formatReadableDate(isoDate) {
   if (!isoDate) return 'No date';
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('en-IN', {
-    day: 'numeric',
+  return dt.toLocaleDateString('en-US', {
     month: 'short',
+    day: 'numeric',
     year: 'numeric'
   });
+}
+
+function getDayMonthParts(isoDate) {
+  if (!isoDate) return { day: '--', month: '---' };
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return {
+    day: pad2(d),
+    month: dt.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+  };
 }
 
 function escapeHtml(str) {
@@ -64,7 +77,7 @@ function escapeHtml(str) {
 
 function showToast(message) {
   const toast = document.getElementById('toast');
-  toast.textContent = message;
+  toast.textContent = `♡ ${message}`;
   toast.classList.remove('hidden');
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => {
@@ -118,19 +131,19 @@ function showAuthGate() {
   document.getElementById('authGate').classList.remove('hidden');
 }
 
-function getTimeGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 function showAppForUser(user) {
   currentUser = user;
-  const firstName = (user.name || 'Archive Owner').split(' ')[0];
-  document.getElementById('personalGreeting').textContent = `${getTimeGreeting()}, ${firstName} • Personal Archive`;
-  document.getElementById('currentUserName').textContent = user.name || 'Archive Owner';
-  document.getElementById('currentUserEmail').textContent = user.email || '';
+  const fullName = user.name || 'memory keeper';
+  const firstName = fullName.split(' ')[0];
+  const initial = firstName.charAt(0).toUpperCase() || 'M';
+
+  document.getElementById('personalGreeting').innerHTML =
+    `Hello, ${escapeHtml(firstName)}<span class="accent-dot">.</span>`;
+  document.getElementById('currentUserName').textContent = fullName;
+  document.getElementById('currentUserEmail').textContent = user.email || 'Personal archive';
+  document.getElementById('sidebarAvatarInitial').textContent = initial;
+  document.getElementById('topbarAvatarBtn').textContent = initial;
+
   document.getElementById('authGate').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
   showAuthError('');
@@ -182,12 +195,11 @@ function getDaysUntilNextOccurrence(isoDate) {
   if (next < todayMid) {
     next = new Date(now.getFullYear() + 1, month - 1, day);
   }
-  const diffMs = next.getTime() - todayMid.getTime();
-  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+  return Math.round((next.getTime() - todayMid.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 function formatCountdown(days) {
-  if (days === 0) return 'Today! 🎉';
+  if (days === 0) return 'Today!';
   if (days === 1) return 'Tomorrow';
   return `In ${days} days`;
 }
@@ -196,7 +208,7 @@ function formatCountdown(days) {
 
 function switchView(viewName) {
   activeView = viewName;
-  document.querySelectorAll('.nav-item').forEach((btn) => {
+  document.querySelectorAll('.nav-link[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === viewName);
   });
   document.querySelectorAll('.view').forEach((sec) => {
@@ -224,11 +236,11 @@ function closeMobileSidebar() {
 
 function renderAll() {
   renderHeaderDate();
-  renderReminderBadge();
-  renderCapsuleBadge();
-  renderDashboard();
+  renderBadges();
+  renderHome();
   renderMemoryFilterOptions();
   renderMemories();
+  renderOnThisDayView();
   renderAlbums();
   renderTimeline();
   renderCapsules();
@@ -239,182 +251,270 @@ function renderAll() {
 
 function renderHeaderDate() {
   const now = new Date();
-  const formatted = now.toLocaleDateString('en-IN', {
+  const formatted = now.toLocaleDateString('en-US', {
     weekday: 'long',
-    day: 'numeric',
     month: 'long',
-    year: 'numeric'
-  });
-  document.getElementById('todayDateLabel').textContent = formatted;
-  document.getElementById('otdDateBadge').textContent = now.toLocaleDateString('en-IN', {
     day: 'numeric',
-    month: 'long'
+    year: 'numeric'
+  }).toUpperCase().replace(',', ' ·');
+  document.getElementById('todayDateLabel').textContent = formatted;
+  document.getElementById('otdDateBadge').textContent = now.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric'
   });
 }
 
-function renderReminderBadge() {
+function renderBadges() {
   const soonCount = state.reminders.filter((r) => getDaysUntilNextOccurrence(r.date) <= 30).length;
-  const badge = document.getElementById('upcomingReminderBadge');
-  badge.textContent = String(soonCount);
-  badge.classList.toggle('hidden', soonCount === 0);
-}
+  const remBadge = document.getElementById('upcomingReminderBadge');
+  remBadge.textContent = String(soonCount);
+  remBadge.classList.toggle('hidden', soonCount === 0);
+  document.getElementById('topbarBellDot').classList.toggle('hidden', soonCount === 0);
 
-function renderCapsuleBadge() {
   const lockedCount = state.memories.filter((m) => m.isLocked).length;
-  const badge = document.getElementById('lockedCapsuleBadge');
-  badge.textContent = String(lockedCount);
-  badge.classList.toggle('hidden', lockedCount === 0);
+  const capBadge = document.getElementById('lockedCapsuleBadge');
+  capBadge.textContent = String(lockedCount);
+  capBadge.classList.toggle('hidden', lockedCount === 0);
+
+  const otdCount = getOnThisDayMemories().length;
+  document.getElementById('otdNavDot').classList.toggle('hidden', otdCount === 0);
 }
 
-function renderMemoryCardHtml(mem, extraBadgeHtml = '') {
-  const album = state.albums.find((a) => a.id === mem.albumId);
-  const peopleHtml = (mem.people || [])
-    .map((p) => `<span class="person-chip">${escapeHtml(p)}</span>`)
-    .join('');
-
+function renderMemoryCardHtml(mem, extraTag = '') {
   if (mem.isLocked) {
     const daysText = mem.daysUntilUnlock === 1 ? 'Unlocks tomorrow' : `Unlocks in ${mem.daysUntilUnlock} days`;
     return `
-      <article class="memory-card capsule-sealed">
-        <div class="capsule-seal-cover">
-          <div class="capsule-seal-icon" aria-hidden="true">🔒</div>
-          <strong>Time Capsule Sealed</strong>
-          <span class="capsule-countdown">${escapeHtml(daysText)} • ${formatReadableDate(mem.unlockDate)}</span>
-        </div>
-        <div class="memory-body">
-          <div class="memory-meta">
-            <span>Created ${formatReadableDate(mem.date)}</span>
-            <span class="tag-chip">${escapeHtml(mem.category || 'Milestone')}</span>
+      <article class="memory-card-ref capsule-sealed">
+        <button type="button" class="memory-thumb-btn" data-view-memory="${mem.id}">
+          <div class="capsule-seal-cover">
+            <span style="font-size:24px;">🔒</span>
+            <strong style="font-size:13px;">Time Capsule Sealed</strong>
+            <span class="capsule-countdown-pill">${escapeHtml(daysText)} · ${formatReadableDate(mem.unlockDate)}</span>
           </div>
-          <h4 class="memory-title">${escapeHtml(mem.title)}</h4>
-          <p class="memory-excerpt">This memory is locked on the server until ${formatReadableDate(mem.unlockDate)}.</p>
-          <div class="people-row">
-            ${album ? `<span class="tag-chip">▤ ${escapeHtml(album.name)}</span>` : ''}
-            ${peopleHtml}
+          <span class="memory-cat-pill">${escapeHtml(mem.category || 'Milestone')}</span>
+        </button>
+        <div class="memory-card-body">
+          <div class="memory-card-top">
+            <button type="button" class="memory-title-btn" data-view-memory="${mem.id}">
+              <h4>${escapeHtml(mem.title)}</h4>
+              <p class="memory-date-sub">Opens ${formatReadableDate(mem.unlockDate)}</p>
+            </button>
           </div>
-        </div>
-        <div class="card-actions">
-          <button class="btn btn-secondary btn-sm" data-view-memory="${mem.id}">Check Status</button>
-          <button class="btn btn-danger btn-sm" data-delete-memory="${mem.id}">Delete</button>
+          <p class="memory-note-snippet">Locked on the server until ${formatReadableDate(mem.unlockDate)}.</p>
+          <div class="memory-card-footer">
+            <button type="button" class="mini-link" data-view-memory="${mem.id}">Check status</button>
+            <button type="button" class="mini-link danger" data-delete-memory="${mem.id}">Delete</button>
+          </div>
         </div>
       </article>
     `;
   }
 
-  const mediaHtml = mem.photo
-    ? `<img class="memory-photo" src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" loading="lazy" />`
-    : `<div class="memory-photo-placeholder">✦ ${escapeHtml(mem.category || 'Memory')}</div>`;
+  const thumbHtml = mem.photo
+    ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" loading="lazy" />`
+    : `<div class="memory-thumb-placeholder">✦ ${escapeHtml(mem.category || 'Memory')}</div>`;
 
-  const capsuleUnlockedBadge = mem.unlockDate
-    ? `<span class="capsule-unlocked-badge">🔓 Time Capsule Unlocked (${formatReadableDate(mem.unlockDate)})</span>`
+  const favClass = mem.favorite ? 'active' : '';
+  const favIcon = mem.favorite ? '♥' : '♡';
+  const unlockedBadge = mem.unlockDate
+    ? `<span class="capsule-unlocked-pill">🔓 Unlocked ${formatReadableDate(mem.unlockDate)}</span>`
     : '';
 
   return `
-    <article class="memory-card">
-      ${mediaHtml}
-      <div class="memory-body">
-        ${extraBadgeHtml}
-        ${capsuleUnlockedBadge}
-        <div class="memory-meta">
-          <span>${formatReadableDate(mem.date)}</span>
-          <span class="tag-chip">${escapeHtml(mem.category || 'Everyday')}</span>
+    <article class="memory-card-ref">
+      <button type="button" class="memory-thumb-btn" data-view-memory="${mem.id}">
+        ${thumbHtml}
+        <span class="memory-cat-pill">${escapeHtml(extraTag || mem.category || 'Little moments')}</span>
+      </button>
+      <div class="memory-card-body">
+        ${unlockedBadge}
+        <div class="memory-card-top">
+          <button type="button" class="memory-title-btn" data-view-memory="${mem.id}">
+            <h4>${escapeHtml(mem.title)}</h4>
+            <p class="memory-date-sub">${formatReadableDate(mem.date)}</p>
+          </button>
+          <button type="button" class="fav-heart-btn ${favClass}" data-fav-memory="${mem.id}" aria-label="Toggle favourite">${favIcon}</button>
         </div>
-        <h4 class="memory-title">${escapeHtml(mem.title)}</h4>
-        <p class="memory-excerpt">${escapeHtml(mem.story)}</p>
-        <div class="people-row">
-          ${album ? `<span class="tag-chip">▤ ${escapeHtml(album.name)}</span>` : ''}
-          ${peopleHtml}
+        <p class="memory-note-snippet">${escapeHtml(mem.story)}</p>
+        <div class="memory-card-footer">
+          <button type="button" class="mini-link" data-edit-memory="${mem.id}">Edit</button>
+          <button type="button" class="mini-link danger" data-delete-memory="${mem.id}">Delete</button>
         </div>
-      </div>
-      <div class="card-actions">
-        <button class="btn btn-secondary btn-sm" data-view-memory="${mem.id}">Open</button>
-        <button class="btn btn-ghost btn-sm" data-edit-memory="${mem.id}">Edit</button>
-        <button class="btn btn-danger btn-sm" data-delete-memory="${mem.id}">Delete</button>
       </div>
     </article>
   `;
 }
 
-function renderDashboard() {
-  const today = getTodayParts();
-  const otd = getOnThisDayMemories();
-
+function renderHome() {
+  // 1. 3-Card Stat Strip
   document.getElementById('statsGrid').innerHTML = `
-    <div class="stat-card">
-      <div class="stat-label">Saved Memories</div>
-      <div class="stat-value">${state.memories.length}</div>
+    <div class="stat-card-ref">
+      <span class="stat-icon-box tint-rose">◫</span>
+      <div>
+        <p class="stat-label">Memories saved</p>
+        <div class="stat-number-row">
+          <span class="stat-num">${pad2(state.memories.length)}</span>
+          <span class="stat-detail">Little moments, kept safe</span>
+        </div>
+      </div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Digital Albums</div>
-      <div class="stat-value">${state.albums.length}</div>
+    <div class="stat-card-ref">
+      <span class="stat-icon-box tint-sage">▤</span>
+      <div>
+        <p class="stat-label">Your albums</p>
+        <div class="stat-number-row">
+          <span class="stat-num">${pad2(state.albums.length)}</span>
+          <span class="stat-detail">Stories in their own places</span>
+        </div>
+      </div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Diary Reflections</div>
-      <div class="stat-value">${state.diary.length}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Stored Documents</div>
-      <div class="stat-value">${state.documents.length}</div>
+    <div class="stat-card-ref">
+      <span class="stat-icon-box tint-gold">📅</span>
+      <div>
+        <p class="stat-label">Special dates</p>
+        <div class="stat-number-row">
+          <span class="stat-num">${pad2(state.reminders.length)}</span>
+          <span class="stat-detail">Lovely days ahead</span>
+        </div>
+      </div>
     </div>
   `;
 
-  const otdGrid = document.getElementById('onThisDayGrid');
-  if (otd.length === 0) {
-    otdGrid.innerHTML = `
-      <div class="empty-state">
-        No memories saved from ${pad2(today.day)}/${pad2(today.month)} in previous years yet.
-        Save a memory with a past year using today's date to see it appear here automatically!
+  // 2. Featured Spotlight Card (prefers On This Day flashback, else latest unlocked memory)
+  const otd = getOnThisDayMemories();
+  const unlockedMemories = state.memories.filter((m) => !m.isLocked);
+  const spotlight = otd[0] || unlockedMemories[0];
+  const spotlightBox = document.getElementById('featuredSpotlightCard');
+
+  if (!spotlight) {
+    spotlightBox.innerHTML = `
+      <div class="featured-ring"></div>
+      <div class="featured-head">
+        <div>
+          <p class="eyebrow-warm">A LITTLE LOOK BACK</p>
+          <h3 class="featured-title">Featured memory</h3>
+        </div>
+        <span class="featured-pill">JUST FOR YOU</span>
       </div>
+      <p class="featured-copy-text">Save your first memory with a photo and watch your featured spotlight appear right here.</p>
     `;
   } else {
-    otdGrid.innerHTML = otd
-      .map((mem) => {
-        const yearsAgo = today.year - Number(mem.date.slice(0, 4));
-        const label = yearsAgo === 1 ? '1 Year Ago Today' : `${yearsAgo} Years Ago Today`;
-        return renderMemoryCardHtml(mem, `<span class="otd-years-ago">✦ ${label}</span>`);
-      })
-      .join('');
+    const isOtd = otd.length > 0 && otd[0].id === spotlight.id;
+    const yearsAgo = getTodayParts().year - Number(spotlight.date.slice(0, 4));
+    const pillLabel = isOtd ? `ON THIS DAY · ${yearsAgo} ${yearsAgo === 1 ? 'YR' : 'YRS'} AGO` : 'JUST FOR YOU';
+    const imgHtml = spotlight.photo
+      ? `<img src="${escapeHtml(spotlight.photo)}" alt="${escapeHtml(spotlight.title)}" />`
+      : `<div style="height:228px; display:grid; place-items:center; background:var(--sand-quote); font-family:var(--font-display);">✦ ${escapeHtml(spotlight.category)}</div>`;
+
+    spotlightBox.innerHTML = `
+      <div class="featured-ring"></div>
+      <div class="featured-head">
+        <div>
+          <p class="eyebrow-warm">${isOtd ? 'AUTOMATIC FLASHBACK' : 'A LITTLE LOOK BACK'}</p>
+          <h3 class="featured-title">${isOtd ? 'On This Day' : 'Featured memory'}</h3>
+        </div>
+        <span class="featured-pill">${escapeHtml(pillLabel)}</span>
+      </div>
+      <div class="featured-grid">
+        <div class="polaroid-frame">
+          ${imgHtml}
+          <div class="polaroid-caption">
+            <span>A moment to keep</span>
+            <span style="color:var(--rose-deep);">♡</span>
+          </div>
+        </div>
+        <div>
+          <span class="featured-copy-badge">★ ${escapeHtml((spotlight.category || 'YOUR HAPPY PLACE').toUpperCase())}</span>
+          <h4 class="featured-copy-title">${escapeHtml(spotlight.title)}</h4>
+          <p class="featured-copy-text">${escapeHtml(spotlight.story)}</p>
+          <button type="button" class="featured-revisit-btn" data-view-memory="${spotlight.id}">
+            Revisit this memory ↗
+          </button>
+        </div>
+      </div>
+      <span class="featured-flower" aria-hidden="true">✿</span>
+    `;
   }
 
+  // 3. Coming Up Special Dates (max 3)
   const sortedReminders = [...state.reminders]
     .sort((a, b) => getDaysUntilNextOccurrence(a.date) - getDaysUntilNextOccurrence(b.date))
-    .slice(0, 4);
+    .slice(0, 3);
 
   const remContainer = document.getElementById('dashboardRemindersList');
   if (sortedReminders.length === 0) {
-    remContainer.innerHTML = `<p class="section-lead">No reminders added yet.</p>`;
+    remContainer.innerHTML = `<p class="memory-date-sub">No special dates saved yet.</p>`;
   } else {
+    const tints = ['tint-rose', 'tint-sage', 'tint-gold'];
+    const icons = { Birthday: '🎂', Anniversary: '♡', 'Special Event': '✦' };
     remContainer.innerHTML = sortedReminders
-      .map((r) => {
+      .map((r, idx) => {
+        const dm = getDayMonthParts(r.date);
         const days = getDaysUntilNextOccurrence(r.date);
         return `
-          <div class="compact-row">
-            <div>
-              <strong>${escapeHtml(r.title)}</strong>
-              <div class="page-date">${escapeHtml(r.type)} • ${formatReadableDate(r.date)}</div>
+          <div class="date-row">
+            <div class="date-badge-sq ${tints[idx % tints.length]}">
+              <span class="date-badge-day">${dm.day}</span>
+              <span class="date-badge-mon">${dm.month}</span>
             </div>
-            <span class="countdown-badge ${days <= 7 ? 'soon' : ''}">${formatCountdown(days)}</span>
+            <div class="date-row-info">
+              <strong>${escapeHtml(r.title)}</strong>
+              <span>${formatCountdown(days)}</span>
+            </div>
+            <span style="color:#B69B8A; font-size:15px;">${icons[r.type] || '✦'}</span>
           </div>
         `;
       })
       .join('');
   }
 
-  const latestDiary = [...state.diary].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const diaryBox = document.getElementById('dashboardDiaryPreview');
-  if (!latestDiary) {
-    diaryBox.innerHTML = `<p class="section-lead">No diary entries yet. Write your first reflection!</p>`;
+  // 4. Recently Added (top 4, with optional favorites filter)
+  const globalQuery = document.getElementById('globalSearchInput').value.trim().toLowerCase();
+  const homeList = state.memories
+    .filter((m) => {
+      if (homeFavoritesOnly && !m.favorite) return false;
+      if (globalQuery) {
+        return `${m.title} ${m.category} ${m.story} ${(m.people || []).join(' ')}`.toLowerCase().includes(globalQuery);
+      }
+      return true;
+    })
+    .slice(0, 4);
+
+  const homeGrid = document.getElementById('homeRecentGrid');
+  if (homeList.length === 0) {
+    homeGrid.innerHTML = `<div class="empty-state">No memories match right now. Try adding a new memory!</div>`;
   } else {
-    diaryBox.innerHTML = `
-      <div class="private-sensitive">
-        <div class="memory-meta">
-          <span>${formatReadableDate(latestDiary.date)}</span>
-          <span class="tag-chip">${escapeHtml(latestDiary.mood)}</span>
-        </div>
-        <h4 class="diary-title" style="margin-top:8px;">${escapeHtml(latestDiary.title)}</h4>
-        <p class="diary-text">${escapeHtml(latestDiary.content)}</p>
-      </div>
-    `;
+    homeGrid.innerHTML = homeList.map((m) => renderMemoryCardHtml(m)).join('');
+  }
+
+  // 5. Horizontal Albums Preview (top 3)
+  const homeAlbumsGrid = document.getElementById('homeAlbumsGrid');
+  const previewAlbums = state.albums.slice(0, 3);
+  if (previewAlbums.length === 0) {
+    homeAlbumsGrid.innerHTML = `<div class="empty-state">Create your first album to group memories.</div>`;
+  } else {
+    homeAlbumsGrid.innerHTML = previewAlbums
+      .map((alb) => {
+        const albMemories = state.memories.filter((m) => m.albumId === alb.id && !m.isLocked);
+        const totalCount = state.memories.filter((m) => m.albumId === alb.id).length;
+        const coverPhoto = albMemories.find((m) => m.photo)?.photo || '';
+        const thumbContent = coverPhoto
+          ? `<img src="${escapeHtml(coverPhoto)}" alt="${escapeHtml(alb.name)}" />`
+          : `<span>▤</span>`;
+        return `
+          <button type="button" class="album-mini-card" data-open-album="${alb.id}">
+            <div class="album-mini-thumb" style="background:${escapeHtml(alb.color || '#806068')};">
+              ${thumbContent}
+            </div>
+            <div class="album-mini-info">
+              <h4>${escapeHtml(alb.name)}</h4>
+              <p>${totalCount} ${totalCount === 1 ? 'memory' : 'memories'}</p>
+            </div>
+            <span style="color:#B4A79A;">›</span>
+          </button>
+        `;
+      })
+      .join('');
   }
 }
 
@@ -424,7 +524,8 @@ function renderMemoryFilterOptions() {
   const peopleSet = new Set();
   state.memories.forEach((m) => (m.people || []).forEach((p) => peopleSet.add(p)));
 
-  personSelect.innerHTML = `<option value="all">Everyone</option>` +
+  personSelect.innerHTML =
+    `<option value="all">Everyone</option>` +
     Array.from(peopleSet)
       .sort()
       .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
@@ -436,15 +537,17 @@ function renderMemoryFilterOptions() {
 
   const albumSelect = document.getElementById('memoryAlbum');
   const prevAlbum = albumSelect.value;
-  albumSelect.innerHTML = `<option value="">No Album</option>` +
-    state.albums
-      .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`)
-      .join('');
+  albumSelect.innerHTML =
+    `<option value="">No Album</option>` +
+    state.albums.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
   if (prevAlbum) albumSelect.value = prevAlbum;
 }
 
 function renderMemories() {
-  const query = document.getElementById('memorySearchInput').value.trim().toLowerCase();
+  const query = (
+    document.getElementById('memorySearchInput').value.trim() ||
+    document.getElementById('globalSearchInput').value.trim()
+  ).toLowerCase();
   const cat = document.getElementById('memoryCategoryFilter').value;
   const person = document.getElementById('memoryPersonFilter').value;
   const exactDate = document.getElementById('memoryDateFilter').value;
@@ -461,6 +564,7 @@ function renderMemories() {
   const filtered = state.memories
     .filter((m) => {
       if (activeAlbumId && m.albumId !== activeAlbumId) return false;
+      if (memoriesFavoritesOnly && !m.favorite) return false;
       if (cat !== 'all' && m.category !== cat) return false;
       if (person !== 'all' && !(m.people || []).includes(person)) return false;
       if (exactDate && m.date !== exactDate) return false;
@@ -482,10 +586,31 @@ function renderMemories() {
   grid.innerHTML = filtered.map((m) => renderMemoryCardHtml(m)).join('');
 }
 
+function renderOnThisDayView() {
+  const today = getTodayParts();
+  const otd = getOnThisDayMemories();
+  const grid = document.getElementById('onThisDayGrid');
+  if (otd.length === 0) {
+    grid.innerHTML = `
+      <div class="empty-state">
+        No memories saved from ${pad2(today.day)}/${pad2(today.month)} in previous years yet.
+        Save a memory with today's month &amp; day in a past year to see it appear here automatically!
+      </div>
+    `;
+    return;
+  }
+  grid.innerHTML = otd
+    .map((m) => {
+      const yrs = today.year - Number(m.date.slice(0, 4));
+      return renderMemoryCardHtml(m, `${yrs} ${yrs === 1 ? 'Year' : 'Years'} Ago`);
+    })
+    .join('');
+}
+
 function renderAlbums() {
   const grid = document.getElementById('albumsGrid');
   if (state.albums.length === 0) {
-    grid.innerHTML = `<div class="empty-state">No albums yet. Create one to group your memories!</div>`;
+    grid.innerHTML = `<div class="empty-state">No albums yet. Create one to organize your memories!</div>`;
     return;
   }
 
@@ -494,15 +619,15 @@ function renderAlbums() {
       const count = state.memories.filter((m) => m.albumId === alb.id).length;
       return `
         <article class="album-card">
-          <div class="album-cover" style="background: ${escapeHtml(alb.color || '#d97757')};">
+          <div class="album-cover" style="background: ${escapeHtml(alb.color || '#806068')};">
             <span class="album-count">${count} ${count === 1 ? 'memory' : 'memories'}</span>
             <h3>${escapeHtml(alb.name)}</h3>
           </div>
           <div class="album-info">
             <p class="album-desc">${escapeHtml(alb.description || 'Curated memory collection.')}</p>
             <div style="display:flex; gap:8px;">
-              <button class="btn btn-secondary btn-sm" style="flex:1;" data-open-album="${alb.id}">Open Album</button>
-              <button class="btn btn-danger btn-sm" data-delete-album="${alb.id}">Delete</button>
+              <button type="button" class="pill-outline-btn" style="flex:1; justify-content:center;" data-open-album="${alb.id}">Open album</button>
+              <button type="button" class="pill-outline-btn" data-delete-album="${alb.id}">Delete</button>
             </div>
           </div>
         </article>
@@ -532,7 +657,7 @@ function renderTimeline() {
 
   const years = Array.from(byYear.keys()).sort((a, b) => b.localeCompare(a));
   pills.innerHTML = years
-    .map((y) => `<button class="year-pill" data-jump-year="year-${escapeHtml(y)}">${escapeHtml(y)}</button>`)
+    .map((y) => `<button type="button" class="year-pill" data-jump-year="year-${escapeHtml(y)}">${escapeHtml(y)}</button>`)
     .join('');
 
   container.innerHTML = years
@@ -546,18 +671,18 @@ function renderTimeline() {
               ? `<img class="timeline-thumb" src="${escapeHtml(m.photo)}" alt="${escapeHtml(m.title)}" />`
               : `<div class="timeline-thumb" style="display:grid;place-items:center;">✦</div>`;
           const excerptText = m.isLocked
-            ? `Sealed Time Capsule — unlocks on ${formatReadableDate(m.unlockDate)}`
+            ? `Sealed Time Capsule — opens ${formatReadableDate(m.unlockDate)}`
             : m.story;
           return `
             <div class="timeline-entry" data-view-memory="${m.id}">
               ${thumb}
               <div style="min-width:0; flex:1;">
-                <div class="memory-meta">
-                  <strong>${formatReadableDate(m.date)}</strong>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong style="font-size:12px; color:var(--muted);">${formatReadableDate(m.date)}</strong>
                   <span class="tag-chip">${escapeHtml(m.category)}</span>
                 </div>
-                <h4 class="memory-title" style="margin-top:4px;">${escapeHtml(m.title)}</h4>
-                <p class="memory-excerpt">${escapeHtml(excerptText)}</p>
+                <h4 style="font-family:var(--font-display); font-size:18px; margin-top:4px;">${escapeHtml(m.title)}</h4>
+                <p class="memory-note-snippet">${escapeHtml(excerptText)}</p>
               </div>
             </div>
           `;
@@ -586,12 +711,11 @@ function renderCapsules() {
   if (capsules.length === 0) {
     grid.innerHTML = `
       <div class="empty-state">
-        No Time Capsules yet. Click <strong>+ Seal Time Capsule</strong> to lock a letter or memory until a future date!
+        No Time Capsules yet. Click <strong>+ Seal time capsule</strong> to lock a letter until a future date!
       </div>
     `;
     return;
   }
-
   grid.innerHTML = capsules.map((m) => renderMemoryCardHtml(m)).join('');
 }
 
@@ -606,7 +730,7 @@ function renderDiary() {
 
   const list = document.getElementById('diaryList');
   if (entries.length === 0) {
-    list.innerHTML = `<div class="empty-state">No diary entries found.</div>`;
+    list.innerHTML = `<div class="empty-state">No journal entries found.</div>`;
     return;
   }
 
@@ -616,10 +740,10 @@ function renderDiary() {
       <article class="diary-card private-sensitive">
         <div class="diary-head">
           <div style="display:flex; gap:8px; align-items:center;">
-            <strong>${formatReadableDate(d.date)}</strong>
+            <strong style="font-size:12px; color:var(--muted);">${formatReadableDate(d.date)}</strong>
             <span class="tag-chip">${escapeHtml(d.mood)}</span>
           </div>
-          <button class="btn btn-danger btn-sm" data-delete-diary="${d.id}">Delete</button>
+          <button type="button" class="mini-link danger" data-delete-diary="${d.id}">Delete</button>
         </div>
         <h3 class="diary-title">${escapeHtml(d.title)}</h3>
         <p class="diary-text">${escapeHtml(d.content)}</p>
@@ -635,7 +759,7 @@ function renderReminders() {
   );
   const grid = document.getElementById('remindersGrid');
   if (sorted.length === 0) {
-    grid.innerHTML = `<div class="empty-state">No birthday or anniversary reminders yet.</div>`;
+    grid.innerHTML = `<div class="empty-state">No special dates added yet.</div>`;
     return;
   }
 
@@ -643,16 +767,13 @@ function renderReminders() {
     .map((r) => {
       const days = getDaysUntilNextOccurrence(r.date);
       return `
-        <article class="reminder-card">
+        <article class="reminder-card" style="display:flex; flex-direction:column;">
           <span class="countdown-badge ${days <= 7 ? 'soon' : ''}">${formatCountdown(days)}</span>
-          <h3 class="memory-title">${escapeHtml(r.title)}</h3>
-          <div class="memory-meta">
-            <span>${escapeHtml(r.type)}</span>
-            <span>${formatReadableDate(r.date)}</span>
-          </div>
-          <p class="section-lead" style="font-size:0.86rem;">${escapeHtml(r.note || 'No gift notes added.')}</p>
-          <div style="margin-top:auto; padding-top:8px;">
-            <button class="btn btn-danger btn-sm" data-delete-reminder="${r.id}">Remove</button>
+          <h3 style="font-family:var(--font-display); font-size:20px;">${escapeHtml(r.title)}</h3>
+          <p class="memory-date-sub" style="margin-bottom:8px;">${escapeHtml(r.type)} · ${formatReadableDate(r.date)}</p>
+          <p class="diary-text" style="margin-bottom:12px;">${escapeHtml(r.note || 'No gift notes added.')}</p>
+          <div style="margin-top:auto;">
+            <button type="button" class="mini-link danger" data-delete-reminder="${r.id}">Remove</button>
           </div>
         </article>
       `;
@@ -673,20 +794,20 @@ function renderDocuments() {
   grid.innerHTML = docs
     .map((d) => {
       const downloadBtn = d.fileData
-        ? `<a class="btn btn-secondary btn-sm" href="${d.fileData}" download="${escapeHtml(d.fileName || 'document')}">Download File</a>`
+        ? `<a class="pill-outline-btn" href="${d.fileData}" download="${escapeHtml(d.fileName || 'document')}">Download</a>`
         : '';
       return `
-        <article class="doc-card private-sensitive">
-          <div class="memory-meta">
+        <article class="doc-card private-sensitive" style="display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
             <span class="tag-chip">${escapeHtml(d.type)}</span>
-            <span>${d.date ? formatReadableDate(d.date) : 'No expiry'}</span>
+            <span class="memory-date-sub">${d.date ? formatReadableDate(d.date) : 'No expiry'}</span>
           </div>
-          <h3 class="memory-title">${escapeHtml(d.title)}</h3>
-          ${d.ref ? `<p style="font-size:0.84rem;"><strong>Ref:</strong> ${escapeHtml(d.ref)}</p>` : ''}
-          <p class="section-lead" style="font-size:0.85rem;">${escapeHtml(d.note || 'No extra notes.')}</p>
-          <div style="display:flex; gap:8px; margin-top:auto; padding-top:8px;">
+          <h3 style="font-family:var(--font-display); font-size:19px;">${escapeHtml(d.title)}</h3>
+          ${d.ref ? `<p style="font-size:12px;"><strong>Ref:</strong> ${escapeHtml(d.ref)}</p>` : ''}
+          <p class="diary-text">${escapeHtml(d.note || 'No extra notes.')}</p>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:8px;">
             ${downloadBtn}
-            <button class="btn btn-danger btn-sm" data-delete-doc="${d.id}">Delete</button>
+            <button type="button" class="mini-link danger" data-delete-doc="${d.id}">Delete</button>
           </div>
         </article>
       `;
@@ -694,7 +815,7 @@ function renderDocuments() {
     .join('');
 }
 
-// ---------- Form & Action Handlers ----------
+// ---------- Form & Upload Helpers ----------
 
 function readFileAsDataUrl(file, maxBytes = 1500000) {
   return new Promise((resolve, reject) => {
@@ -709,19 +830,42 @@ function readFileAsDataUrl(file, maxBytes = 1500000) {
   });
 }
 
+function setModalPhotoPreview(src, fileName = '') {
+  const preview = document.getElementById('memoryPhotoPreview');
+  const placeholder = document.getElementById('memoryPhotoPlaceholder');
+  const nameEl = document.getElementById('memoryFileName');
+  if (src) {
+    preview.src = src;
+    preview.classList.remove('hidden');
+    placeholder.classList.add('hidden');
+  } else {
+    preview.src = '';
+    preview.classList.add('hidden');
+    placeholder.classList.remove('hidden');
+  }
+  if (fileName) {
+    nameEl.textContent = fileName;
+    nameEl.classList.remove('hidden');
+  } else {
+    nameEl.textContent = '';
+    nameEl.classList.add('hidden');
+  }
+}
+
 function openCreateMemoryModal(defaultCapsuleMode = false) {
   document.getElementById('memoryForm').reset();
   document.getElementById('memoryEditId').value = '';
   document.getElementById('memoryDate').value = getTodayParts().iso;
+  setModalPhotoPreview('');
   if (defaultCapsuleMode) {
     const nextMonth = new Date();
     nextMonth.setDate(nextMonth.getDate() + 30);
     document.getElementById('memoryUnlockDate').value =
       `${nextMonth.getFullYear()}-${pad2(nextMonth.getMonth() + 1)}-${pad2(nextMonth.getDate())}`;
-    document.getElementById('memoryModalTitle').textContent = 'Seal a New Time Capsule';
+    document.getElementById('memoryModalTitle').textContent = 'Seal a time capsule';
   } else {
     document.getElementById('memoryUnlockDate').value = '';
-    document.getElementById('memoryModalTitle').textContent = 'Save a New Memory';
+    document.getElementById('memoryModalTitle').textContent = 'Add a memory';
   }
   renderMemoryFilterOptions();
   openModal('memoryModal');
@@ -737,14 +881,15 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryEditId').value = mem.id;
   document.getElementById('memoryTitle').value = mem.title;
   document.getElementById('memoryDate').value = mem.date;
-  document.getElementById('memoryCategory').value = mem.category || 'Everyday';
+  document.getElementById('memoryCategory').value = mem.category || 'Little moments';
   document.getElementById('memoryAlbum').value = mem.albumId || '';
   document.getElementById('memoryPeople').value = (mem.people || []).join(', ');
   document.getElementById('memoryUnlockDate').value = mem.unlockDate || '';
   document.getElementById('memoryPhotoUrl').value = mem.photo && mem.photo.startsWith('http') ? mem.photo : '';
   document.getElementById('memoryPhotoFile').value = '';
+  setModalPhotoPreview(mem.photo || '');
   document.getElementById('memoryStory').value = mem.story;
-  document.getElementById('memoryModalTitle').textContent = 'Edit Memory';
+  document.getElementById('memoryModalTitle').textContent = 'Edit memory';
   openModal('memoryModal');
 }
 
@@ -752,18 +897,18 @@ function openMemoryDetail(memoryId) {
   const mem = state.memories.find((m) => m.id === memoryId);
   if (!mem) return;
   const album = state.albums.find((a) => a.id === mem.albumId);
+  document.getElementById('detailCategoryLabel').textContent = (mem.category || 'MEMORY').toUpperCase();
   document.getElementById('detailTitle').textContent = mem.title;
 
   if (mem.isLocked) {
     document.getElementById('memoryDetailBody').innerHTML = `
-      <div class="capsule-seal-cover" style="border-radius:14px; margin-bottom:14px;">
-        <div class="capsule-seal-icon">🔒</div>
+      <div class="capsule-seal-cover" style="border-radius:18px; margin-bottom:16px;">
+        <span style="font-size:28px;">🔒</span>
         <strong>This Time Capsule is Sealed</strong>
-        <span class="capsule-countdown">Unlocks in ${mem.daysUntilUnlock} days (${formatReadableDate(mem.unlockDate)})</span>
+        <span class="capsule-countdown-pill">Unlocks in ${mem.daysUntilUnlock} days (${formatReadableDate(mem.unlockDate)})</span>
       </div>
-      <p style="color:var(--text-muted);">
-        Your story and photo are safely stored in MongoDB and kept locked by the server until
-        <strong>${formatReadableDate(mem.unlockDate)}</strong>.
+      <p style="font-size:13px; color:var(--muted);">
+        Your letter and photo are safely locked in MongoDB until <strong>${formatReadableDate(mem.unlockDate)}</strong>.
       </p>
     `;
     return openModal('memoryDetailModal');
@@ -771,18 +916,17 @@ function openMemoryDetail(memoryId) {
 
   document.getElementById('memoryDetailBody').innerHTML = `
     ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" />` : ''}
-    <div class="memory-meta" style="margin-bottom:10px;">
-      <strong>${formatReadableDate(mem.date)}</strong>
-      <span class="tag-chip">${escapeHtml(mem.category)}</span>
-    </div>
-    <p style="white-space:pre-line; margin-bottom:14px;">${escapeHtml(mem.story)}</p>
-    <div class="people-row">
+    <p class="memory-date-sub" style="font-size:12px; margin-bottom:10px;">${formatReadableDate(mem.date)}</p>
+    <p style="white-space:pre-line; font-size:14px; line-height:1.65; margin-bottom:16px;">${escapeHtml(mem.story)}</p>
+    <div style="display:flex; flex-wrap:wrap; gap:8px;">
       ${album ? `<span class="tag-chip">Album: ${escapeHtml(album.name)}</span>` : ''}
-      ${(mem.people || []).map((p) => `<span class="person-chip">${escapeHtml(p)}</span>`).join('')}
+      ${(mem.people || []).map((p) => `<span class="tag-chip">👤 ${escapeHtml(p)}</span>`).join('')}
     </div>
   `;
   openModal('memoryDetailModal');
 }
+
+// ---------- Event Listeners ----------
 
 function setupAuthEvents() {
   const loginTab = document.getElementById('showLoginTab');
@@ -853,31 +997,69 @@ function setupAuthEvents() {
 function setupEvents() {
   setupAuthEvents();
 
-  // Sidebar navigation
-  document.querySelectorAll('.nav-item').forEach((btn) => {
+  // Navigation
+  document.querySelectorAll('.nav-link[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
-
   document.querySelectorAll('[data-jump-view]').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.jumpView));
   });
 
-  // Mobile sidebar
+  // Mobile menu
   document.getElementById('mobileMenuBtn').addEventListener('click', () => {
     document.getElementById('sidebar').classList.add('open');
     document.getElementById('sidebarBackdrop').classList.remove('hidden');
   });
+  document.getElementById('mobileCloseBtn').addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
 
-  // Close modal buttons
+  // Topbar actions
+  document.getElementById('topbarBellBtn').addEventListener('click', () => {
+    const soon = state.reminders.filter((r) => getDaysUntilNextOccurrence(r.date) <= 30).length;
+    if (soon > 0) {
+      switchView('reminders');
+    } else {
+      showToast("You're all caught up!");
+    }
+  });
+  document.getElementById('topbarAvatarBtn').addEventListener('click', () => switchView('settings'));
+
+  document.getElementById('globalSearchInput').addEventListener('input', () => {
+    if (activeView === 'dashboard') {
+      renderHome();
+    } else {
+      renderMemories();
+    }
+  });
+
+  // Home & My Memories favorite toggles
+  document.getElementById('homeFavFilterBtn').addEventListener('click', (e) => {
+    homeFavoritesOnly = !homeFavoritesOnly;
+    e.currentTarget.classList.toggle('active', homeFavoritesOnly);
+    e.currentTarget.textContent = homeFavoritesOnly ? '♥ Favourites' : '♡ Favourites';
+    renderHome();
+  });
+
+  document.getElementById('toggleFavOnlyBtn').addEventListener('click', (e) => {
+    memoriesFavoritesOnly = !memoriesFavoritesOnly;
+    e.currentTarget.classList.toggle('active', memoriesFavoritesOnly);
+    e.currentTarget.textContent = memoriesFavoritesOnly ? '♥ Favourites' : '♡ Favourites';
+    renderMemories();
+  });
+
+  // Close modal buttons & backdrop click
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
   });
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+    backdrop.addEventListener('mousedown', (e) => {
+      if (e.target === backdrop) backdrop.classList.add('hidden');
+    });
+  });
 
-  // Dark mode toggle (persisted per browser)
+  // Settings toggles
   const darkToggle = document.getElementById('darkModeToggle');
-  const savedTheme = localStorage.getItem('memorybox_theme');
-  if (savedTheme === 'dark') {
+  if (localStorage.getItem('memorybox_theme') === 'dark') {
     document.body.classList.add('dark-theme');
     darkToggle.checked = true;
   }
@@ -887,12 +1069,10 @@ function setupEvents() {
     localStorage.setItem('memorybox_theme', isDark ? 'dark' : 'light');
   });
 
-  // Privacy blur toggle
   document.getElementById('privacyBlurToggle').addEventListener('change', (e) => {
     document.body.classList.toggle('privacy-blur', e.target.checked);
   });
 
-  // Reset demo archive
   document.getElementById('resetDemoBtn').addEventListener('click', async () => {
     try {
       await apiRequest('/api/archive/seed', { method: 'POST' });
@@ -904,14 +1084,11 @@ function setupEvents() {
     }
   });
 
-  // Quick open modals
+  // Open creation modals
   document.getElementById('quickMemoryBtn').addEventListener('click', () => openCreateMemoryModal(false));
+  document.getElementById('memoriesAddBtn').addEventListener('click', () => openCreateMemoryModal(false));
   document.getElementById('newCapsuleBtn').addEventListener('click', () => openCreateMemoryModal(true));
-  document.getElementById('quickDiaryBtn').addEventListener('click', () => {
-    document.getElementById('diaryForm').reset();
-    document.getElementById('diaryDate').value = getTodayParts().iso;
-    openModal('diaryModal');
-  });
+
   document.getElementById('newDiaryBtn').addEventListener('click', () => {
     document.getElementById('diaryForm').reset();
     document.getElementById('diaryDate').value = getTodayParts().iso;
@@ -930,7 +1107,27 @@ function setupEvents() {
     openModal('docModal');
   });
 
-  // Memory form submit
+  // Reference Photo Dropzone
+  document.getElementById('memoryPhotoTrigger').addEventListener('click', () => {
+    document.getElementById('memoryPhotoFile').click();
+  });
+  document.getElementById('memoryPhotoFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setModalPhotoPreview(dataUrl, file.name);
+    } catch (err) {
+      showToast(err.message);
+      e.target.value = '';
+    }
+  });
+  document.getElementById('memoryPhotoUrl').addEventListener('input', (e) => {
+    const val = e.target.value.trim();
+    if (val) setModalPhotoPreview(val);
+  });
+
+  // Memory submit
   document.getElementById('memoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const editId = document.getElementById('memoryEditId').value;
@@ -963,7 +1160,8 @@ function setupEvents() {
       people,
       unlockDate: document.getElementById('memoryUnlockDate').value,
       photo,
-      story: document.getElementById('memoryStory').value.trim()
+      story: document.getElementById('memoryStory').value.trim(),
+      favorite: existing ? Boolean(existing.favorite) : false
     };
 
     try {
@@ -973,14 +1171,14 @@ function setupEvents() {
           body: payload
         });
         state.memories = state.memories.map((m) => (m.id === editId ? memory : m));
-        showToast('Memory updated!');
+        showToast('Your memory has been updated.');
       } else {
         const { memory } = await apiRequest('/api/memories', {
           method: 'POST',
           body: payload
         });
         state.memories.unshift(memory);
-        showToast('Memory saved to MongoDB!');
+        showToast('Your memory has been saved.');
       }
       closeModal('memoryModal');
       renderAll();
@@ -989,7 +1187,7 @@ function setupEvents() {
     }
   });
 
-  // Album form submit
+  // Album submit
   document.getElementById('albumForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -1004,13 +1202,13 @@ function setupEvents() {
       state.albums.push(album);
       closeModal('albumModal');
       renderAll();
-      showToast('Digital album created!');
+      showToast('Album created.');
     } catch (err) {
       showToast(err.message);
     }
   });
 
-  // Diary form submit
+  // Diary submit
   document.getElementById('diaryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -1026,13 +1224,13 @@ function setupEvents() {
       state.diary.unshift(entry);
       closeModal('diaryModal');
       renderAll();
-      showToast('Diary entry saved!');
+      showToast('Journal entry saved.');
     } catch (err) {
       showToast(err.message);
     }
   });
 
-  // Reminder form submit
+  // Reminder submit
   document.getElementById('reminderForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -1048,13 +1246,13 @@ function setupEvents() {
       state.reminders.push(reminder);
       closeModal('reminderModal');
       renderAll();
-      showToast('Reminder added!');
+      showToast('Special date saved.');
     } catch (err) {
       showToast(err.message);
     }
   });
 
-  // Document form submit
+  // Document submit
   document.getElementById('docForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fileInput = document.getElementById('docFile');
@@ -1085,7 +1283,7 @@ function setupEvents() {
       state.documents.unshift(docItem);
       closeModal('docModal');
       renderAll();
-      showToast('Document stored in vault!');
+      showToast('Document stored safely.');
     } catch (err) {
       showToast(err.message);
     }
@@ -1102,6 +1300,11 @@ function setupEvents() {
     document.getElementById('memoryCategoryFilter').value = 'all';
     document.getElementById('memoryPersonFilter').value = 'all';
     document.getElementById('memoryDateFilter').value = '';
+    document.getElementById('globalSearchInput').value = '';
+    memoriesFavoritesOnly = false;
+    const favBtn = document.getElementById('toggleFavOnlyBtn');
+    favBtn.classList.remove('active');
+    favBtn.textContent = '♡ Favourites';
     activeAlbumId = null;
     renderMemories();
   });
@@ -1114,7 +1317,7 @@ function setupEvents() {
   document.getElementById('diarySearchInput').addEventListener('input', renderDiary);
   document.getElementById('docTypeFilter').addEventListener('change', renderDocuments);
 
-  // Delegated clicks for dynamically rendered cards
+  // Delegated card actions
   document.addEventListener('click', async (e) => {
     const viewBtn = e.target.closest('[data-view-memory]');
     if (viewBtn) return openMemoryDetail(viewBtn.dataset.viewMemory);
@@ -1122,13 +1325,26 @@ function setupEvents() {
     const editBtn = e.target.closest('[data-edit-memory]');
     if (editBtn) return openEditMemoryModal(editBtn.dataset.editMemory);
 
+    const favBtn = e.target.closest('[data-fav-memory]');
+    if (favBtn) {
+      const memId = favBtn.dataset.favMemory;
+      try {
+        const { memory } = await apiRequest(`/api/memories/${memId}/favorite`, { method: 'PATCH' });
+        state.memories = state.memories.map((m) => (m.id === memId ? memory : m));
+        renderAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+      return;
+    }
+
     const delMemBtn = e.target.closest('[data-delete-memory]');
     if (delMemBtn) {
       try {
         await apiRequest(`/api/memories/${delMemBtn.dataset.deleteMemory}`, { method: 'DELETE' });
         state.memories = state.memories.filter((m) => m.id !== delMemBtn.dataset.deleteMemory);
         renderAll();
-        showToast('Memory deleted.');
+        showToast('Memory removed.');
       } catch (err) {
         showToast(err.message);
       }
@@ -1171,7 +1387,7 @@ function setupEvents() {
         await apiRequest(`/api/diary/${delDiaBtn.dataset.deleteDiary}`, { method: 'DELETE' });
         state.diary = state.diary.filter((d) => d.id !== delDiaBtn.dataset.deleteDiary);
         renderAll();
-        showToast('Diary entry deleted.');
+        showToast('Journal entry deleted.');
       } catch (err) {
         showToast(err.message);
       }
@@ -1184,7 +1400,7 @@ function setupEvents() {
         await apiRequest(`/api/reminders/${delRemBtn.dataset.deleteReminder}`, { method: 'DELETE' });
         state.reminders = state.reminders.filter((r) => r.id !== delRemBtn.dataset.deleteReminder);
         renderAll();
-        showToast('Reminder removed.');
+        showToast('Special date removed.');
       } catch (err) {
         showToast(err.message);
       }
@@ -1197,7 +1413,7 @@ function setupEvents() {
         await apiRequest(`/api/documents/${delDocBtn.dataset.deleteDoc}`, { method: 'DELETE' });
         state.documents = state.documents.filter((d) => d.id !== delDocBtn.dataset.deleteDoc);
         renderAll();
-        showToast('Document deleted.');
+        showToast('Document removed.');
       } catch (err) {
         showToast(err.message);
       }
