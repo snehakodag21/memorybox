@@ -1154,3 +1154,48 @@ body.privacy-blur .private-sensitive:hover {
   text-overflow: ellipsis;
 }
 
+/* Time Capsules */
+.memory-card.capsule-sealed {
+  border: 1.5px dashed var(--gold);
+  background: linear-gradient(180deg, #fffaf1 0%, #ffffff 100%);
+}
+
+.capsule-seal-cover {
+  height: 150px;
+  padding: 18px;
+  background: linear-gradient(135deg, #2d2520, #4a3a30);
+  color: #fff6e8;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.capsule-seal-icon {
+  font-size: 1.7rem;
+}
+
+.capsule-countdown {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffe3b3;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.capsule-unlocked-badge {
+  display: inline-block;
+  align-self: flex-start;
+  background: var(--sage-soft);
+  color: var(--sage);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+

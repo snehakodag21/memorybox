@@ -88,6 +88,11 @@
           <span class="nav-icon" aria-hidden="true">⧖</span>
           <span>Yearly Timeline</span>
         </button>
+        <button class="nav-item" data-view="capsules">
+          <span class="nav-icon" aria-hidden="true">🔒</span>
+          <span>Time Capsules</span>
+          <span class="nav-pill" id="lockedCapsuleBadge">0</span>
+        </button>
         <button class="nav-item" data-view="diary">
           <span class="nav-icon" aria-hidden="true">✎</span>
           <span>Personal Diary</span>
@@ -283,6 +288,15 @@
           </div>
           <div class="documents-grid" id="documentsGrid"></div>
         </section>
+
+        <!-- VIEW 8: TIME CAPSULES -->
+        <section class="view" id="view-capsules">
+          <div class="section-toolbar">
+            <p class="section-lead">Seal letters and memories until a chosen future date—the server keeps them locked until that day arrives.</p>
+            <button class="btn btn-primary" id="newCapsuleBtn">+ Seal Time Capsule</button>
+          </div>
+          <div class="memories-grid" id="capsulesGrid"></div>
+        </section>
       </main>
     </div>
   </div>
@@ -327,6 +341,11 @@
         <div class="form-field">
           <label for="memoryPeople">People Tagged (comma-separated)</label>
           <input type="text" id="memoryPeople" placeholder="e.g., Mom, Aarav, Riya" />
+        </div>
+        <div class="form-field">
+          <label for="memoryUnlockDate">Time Capsule — Lock Until Future Date (optional)</label>
+          <input type="date" id="memoryUnlockDate" />
+          <p class="field-hint">Leave empty to save as a normal memory, or pick a future date to seal it until then.</p>
         </div>
         <div class="form-field">
           <label for="memoryPhotoFile">Upload Photo (optional)</label>

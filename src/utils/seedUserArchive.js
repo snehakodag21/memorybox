@@ -32,6 +32,10 @@ async function seedSampleArchiveForUser(userId, { clearExisting = false } = {}) 
   soonDate.setDate(soonDate.getDate() + 5);
   const soonIso = `1999-${pad2(soonDate.getMonth() + 1)}-${pad2(soonDate.getDate())}`;
 
+  const capsuleDate = new Date();
+  capsuleDate.setDate(capsuleDate.getDate() + 30);
+  const capsuleUnlockIso = `${capsuleDate.getFullYear()}-${pad2(capsuleDate.getMonth() + 1)}-${pad2(capsuleDate.getDate())}`;
+
   const createdAlbums = await Album.insertMany([
     {
       userId,
@@ -95,6 +99,17 @@ async function seedSampleArchiveForUser(userId, { clearExisting = false } = {}) 
       people: ['Prof. Nair', 'Kabir'],
       photo: 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=800&q=80',
       story: 'Demoed our project in front of the whole department and got our highest grade of the degree!'
+    },
+    {
+      userId,
+      title: 'Letter to Future Me',
+      date: todayIso,
+      category: 'Milestone',
+      albumId: '',
+      people: ['Future Me'],
+      photo: '',
+      story: 'I hope you kept building cool projects, stayed curious, and made time for the people you love!',
+      unlockDate: capsuleUnlockIso
     }
   ]);
 

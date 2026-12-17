@@ -24,6 +24,50 @@ function isValidId(id) {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getDaysUntilDate(targetIso, todayIso) {
+  if (!targetIso) return 0;
+  const [ty, tm, td] = targetIso.split('-').map(Number);
+  const [cy, cm, cd] = todayIso.split('-').map(Number);
+  const target = new Date(ty, tm - 1, td);
+  const current = new Date(cy, cm - 1, cd);
+  return Math.max(0, Math.round((target.getTime() - current.getTime()) / (1000 * 60 * 60 * 24)));
+}
+
+/**
+ * Formats a Memory document and enforces server-side Time Capsule sealing:
+ * if unlockDate is in the future, story and photo are redacted from API responses.
+ */
+function formatMemory(doc) {
+  const obj = formatDoc(doc);
+  const todayIso = getTodayIso();
+  const unlockDate = obj.unlockDate || '';
+  const isLocked = Boolean(unlockDate && unlockDate > todayIso);
+
+  if (isLocked) {
+    return {
+      ...obj,
+      photo: '',
+      story: '',
+      isLocked: true,
+      daysUntilUnlock: getDaysUntilDate(unlockDate, todayIso)
+    };
+  }
+
+  return {
+    ...obj,
+    isLocked: false,
+    daysUntilUnlock: 0
+  };
+}
+
 // Fetch the entire private archive for the logged-in user
 router.get('/archive', async (req, res, next) => {
   try {
@@ -37,7 +81,7 @@ router.get('/archive', async (req, res, next) => {
     ]);
 
     res.json({
-      memories: memories.map(formatDoc),
+      memories: memories.map(formatMemory),
       albums: albums.map(formatDoc),
       diary: diary.map(formatDoc),
       reminders: reminders.map(formatDoc),
@@ -61,9 +105,13 @@ router.post('/archive/seed', async (req, res, next) => {
 // ---- Memories ----
 router.post('/memories', async (req, res, next) => {
   try {
-    const { title, date, category, albumId, people, photo, story } = req.body || {};
+    const { title, date, category, albumId, people, photo, story, unlockDate } = req.body || {};
     if (!title || !date || !story) {
       return res.status(400).json({ error: 'Title, date, and story are required.' });
+    }
+    const cleanUnlockDate = String(unlockDate || '').trim();
+    if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
+      return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
     }
     const created = await Memory.create({
       userId: req.user.id,
@@ -73,9 +121,10 @@ router.post('/memories', async (req, res, next) => {
       albumId: albumId || '',
       people: Array.isArray(people) ? people : [],
       photo: photo || '',
-      story
+      story,
+      unlockDate: cleanUnlockDate
     });
-    res.status(201).json({ memory: formatDoc(created) });
+    res.status(201).json({ memory: formatMemory(created) });
   } catch (err) {
     next(err);
   }
@@ -86,7 +135,22 @@ router.put('/memories/:id', async (req, res, next) => {
     if (!isValidId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid memory ID.' });
     }
-    const { title, date, category, albumId, people, photo, story } = req.body || {};
+    const existing = await Memory.findOne({ _id: req.params.id, userId: req.user.id });
+    if (!existing) return res.status(404).json({ error: 'Memory not found.' });
+
+    const todayIso = getTodayIso();
+    if (existing.unlockDate && existing.unlockDate > todayIso) {
+      return res.status(403).json({
+        error: `This Time Capsule is sealed until ${existing.unlockDate} and cannot be edited.`
+      });
+    }
+
+    const { title, date, category, albumId, people, photo, story, unlockDate } = req.body || {};
+    const cleanUnlockDate = String(unlockDate || '').trim();
+    if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
+      return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
+    }
+
     const updated = await Memory.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       {
@@ -97,13 +161,13 @@ router.put('/memories/:id', async (req, res, next) => {
           albumId: albumId || '',
           people: Array.isArray(people) ? people : [],
           photo: photo || '',
-          story
+          story,
+          unlockDate: cleanUnlockDate
         }
       },
       { new: true, runValidators: true }
     );
-    if (!updated) return res.status(404).json({ error: 'Memory not found.' });
-    res.json({ memory: formatDoc(updated) });
+    res.json({ memory: formatMemory(updated) });
   } catch (err) {
     next(err);
   }

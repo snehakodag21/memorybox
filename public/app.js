@@ -8,6 +8,7 @@ const VIEW_TITLES = {
   memories: 'All Memories',
   albums: 'Digital Albums',
   timeline: 'Yearly Memory Timeline',
+  capsules: 'Time Capsules',
   diary: 'Personal Diary',
   reminders: 'Birthday & Anniversary Reminders',
   documents: 'Important Document Vault'
@@ -155,6 +156,7 @@ function getOnThisDayMemories() {
   const targetMmDd = `-${pad2(today.month)}-${pad2(today.day)}`;
   return state.memories
     .filter((mem) => {
+      if (mem.isLocked) return false;
       if (!mem.date || !mem.date.endsWith(targetMmDd)) return false;
       const memYear = Number(mem.date.slice(0, 4));
       return memYear < today.year;
@@ -214,11 +216,13 @@ function closeMobileSidebar() {
 function renderAll() {
   renderHeaderDate();
   renderReminderBadge();
+  renderCapsuleBadge();
   renderDashboard();
   renderMemoryFilterOptions();
   renderMemories();
   renderAlbums();
   renderTimeline();
+  renderCapsules();
   renderDiary();
   renderReminders();
   renderDocuments();
@@ -246,21 +250,62 @@ function renderReminderBadge() {
   badge.classList.toggle('hidden', soonCount === 0);
 }
 
+function renderCapsuleBadge() {
+  const lockedCount = state.memories.filter((m) => m.isLocked).length;
+  const badge = document.getElementById('lockedCapsuleBadge');
+  badge.textContent = String(lockedCount);
+  badge.classList.toggle('hidden', lockedCount === 0);
+}
+
 function renderMemoryCardHtml(mem, extraBadgeHtml = '') {
   const album = state.albums.find((a) => a.id === mem.albumId);
+  const peopleHtml = (mem.people || [])
+    .map((p) => `<span class="person-chip">${escapeHtml(p)}</span>`)
+    .join('');
+
+  if (mem.isLocked) {
+    const daysText = mem.daysUntilUnlock === 1 ? 'Unlocks tomorrow' : `Unlocks in ${mem.daysUntilUnlock} days`;
+    return `
+      <article class="memory-card capsule-sealed">
+        <div class="capsule-seal-cover">
+          <div class="capsule-seal-icon" aria-hidden="true">🔒</div>
+          <strong>Time Capsule Sealed</strong>
+          <span class="capsule-countdown">${escapeHtml(daysText)} • ${formatReadableDate(mem.unlockDate)}</span>
+        </div>
+        <div class="memory-body">
+          <div class="memory-meta">
+            <span>Created ${formatReadableDate(mem.date)}</span>
+            <span class="tag-chip">${escapeHtml(mem.category || 'Milestone')}</span>
+          </div>
+          <h4 class="memory-title">${escapeHtml(mem.title)}</h4>
+          <p class="memory-excerpt">This memory is locked on the server until ${formatReadableDate(mem.unlockDate)}.</p>
+          <div class="people-row">
+            ${album ? `<span class="tag-chip">▤ ${escapeHtml(album.name)}</span>` : ''}
+            ${peopleHtml}
+          </div>
+        </div>
+        <div class="card-actions">
+          <button class="btn btn-secondary btn-sm" data-view-memory="${mem.id}">Check Status</button>
+          <button class="btn btn-danger btn-sm" data-delete-memory="${mem.id}">Delete</button>
+        </div>
+      </article>
+    `;
+  }
+
   const mediaHtml = mem.photo
     ? `<img class="memory-photo" src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" loading="lazy" />`
     : `<div class="memory-photo-placeholder">✦ ${escapeHtml(mem.category || 'Memory')}</div>`;
 
-  const peopleHtml = (mem.people || [])
-    .map((p) => `<span class="person-chip">${escapeHtml(p)}</span>`)
-    .join('');
+  const capsuleUnlockedBadge = mem.unlockDate
+    ? `<span class="capsule-unlocked-badge">🔓 Time Capsule Unlocked (${formatReadableDate(mem.unlockDate)})</span>`
+    : '';
 
   return `
     <article class="memory-card">
       ${mediaHtml}
       <div class="memory-body">
         ${extraBadgeHtml}
+        ${capsuleUnlockedBadge}
         <div class="memory-meta">
           <span>${formatReadableDate(mem.date)}</span>
           <span class="tag-chip">${escapeHtml(mem.category || 'Everyday')}</span>
@@ -486,9 +531,14 @@ function renderTimeline() {
       const itemsHtml = byYear
         .get(year)
         .map((m) => {
-          const thumb = m.photo
-            ? `<img class="timeline-thumb" src="${escapeHtml(m.photo)}" alt="${escapeHtml(m.title)}" />`
-            : `<div class="timeline-thumb" style="display:grid;place-items:center;">✦</div>`;
+          const thumb = m.isLocked
+            ? `<div class="timeline-thumb" style="display:grid;place-items:center;">🔒</div>`
+            : m.photo
+              ? `<img class="timeline-thumb" src="${escapeHtml(m.photo)}" alt="${escapeHtml(m.title)}" />`
+              : `<div class="timeline-thumb" style="display:grid;place-items:center;">✦</div>`;
+          const excerptText = m.isLocked
+            ? `Sealed Time Capsule — unlocks on ${formatReadableDate(m.unlockDate)}`
+            : m.story;
           return `
             <div class="timeline-entry" data-view-memory="${m.id}">
               ${thumb}
@@ -498,7 +548,7 @@ function renderTimeline() {
                   <span class="tag-chip">${escapeHtml(m.category)}</span>
                 </div>
                 <h4 class="memory-title" style="margin-top:4px;">${escapeHtml(m.title)}</h4>
-                <p class="memory-excerpt">${escapeHtml(m.story)}</p>
+                <p class="memory-excerpt">${escapeHtml(excerptText)}</p>
               </div>
             </div>
           `;
@@ -513,6 +563,27 @@ function renderTimeline() {
       `;
     })
     .join('');
+}
+
+function renderCapsules() {
+  const grid = document.getElementById('capsulesGrid');
+  const capsules = state.memories
+    .filter((m) => Boolean(m.unlockDate))
+    .sort((a, b) => {
+      if (a.isLocked !== b.isLocked) return a.isLocked ? -1 : 1;
+      return (a.unlockDate || '').localeCompare(b.unlockDate || '');
+    });
+
+  if (capsules.length === 0) {
+    grid.innerHTML = `
+      <div class="empty-state">
+        No Time Capsules yet. Click <strong>+ Seal Time Capsule</strong> to lock a letter or memory until a future date!
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = capsules.map((m) => renderMemoryCardHtml(m)).join('');
 }
 
 function renderDiary() {
@@ -629,11 +700,20 @@ function readFileAsDataUrl(file, maxBytes = 1500000) {
   });
 }
 
-function openCreateMemoryModal() {
+function openCreateMemoryModal(defaultCapsuleMode = false) {
   document.getElementById('memoryForm').reset();
   document.getElementById('memoryEditId').value = '';
   document.getElementById('memoryDate').value = getTodayParts().iso;
-  document.getElementById('memoryModalTitle').textContent = 'Save a New Memory';
+  if (defaultCapsuleMode) {
+    const nextMonth = new Date();
+    nextMonth.setDate(nextMonth.getDate() + 30);
+    document.getElementById('memoryUnlockDate').value =
+      `${nextMonth.getFullYear()}-${pad2(nextMonth.getMonth() + 1)}-${pad2(nextMonth.getDate())}`;
+    document.getElementById('memoryModalTitle').textContent = 'Seal a New Time Capsule';
+  } else {
+    document.getElementById('memoryUnlockDate').value = '';
+    document.getElementById('memoryModalTitle').textContent = 'Save a New Memory';
+  }
   renderMemoryFilterOptions();
   openModal('memoryModal');
 }
@@ -641,6 +721,9 @@ function openCreateMemoryModal() {
 function openEditMemoryModal(memoryId) {
   const mem = state.memories.find((m) => m.id === memoryId);
   if (!mem) return;
+  if (mem.isLocked) {
+    return showToast(`Sealed until ${formatReadableDate(mem.unlockDate)}.`);
+  }
   renderMemoryFilterOptions();
   document.getElementById('memoryEditId').value = mem.id;
   document.getElementById('memoryTitle').value = mem.title;
@@ -648,6 +731,7 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryCategory').value = mem.category || 'Everyday';
   document.getElementById('memoryAlbum').value = mem.albumId || '';
   document.getElementById('memoryPeople').value = (mem.people || []).join(', ');
+  document.getElementById('memoryUnlockDate').value = mem.unlockDate || '';
   document.getElementById('memoryPhotoUrl').value = mem.photo && mem.photo.startsWith('http') ? mem.photo : '';
   document.getElementById('memoryPhotoFile').value = '';
   document.getElementById('memoryStory').value = mem.story;
@@ -660,6 +744,22 @@ function openMemoryDetail(memoryId) {
   if (!mem) return;
   const album = state.albums.find((a) => a.id === mem.albumId);
   document.getElementById('detailTitle').textContent = mem.title;
+
+  if (mem.isLocked) {
+    document.getElementById('memoryDetailBody').innerHTML = `
+      <div class="capsule-seal-cover" style="border-radius:14px; margin-bottom:14px;">
+        <div class="capsule-seal-icon">🔒</div>
+        <strong>This Time Capsule is Sealed</strong>
+        <span class="capsule-countdown">Unlocks in ${mem.daysUntilUnlock} days (${formatReadableDate(mem.unlockDate)})</span>
+      </div>
+      <p style="color:var(--text-muted);">
+        Your story and photo are safely stored in MongoDB and kept locked by the server until
+        <strong>${formatReadableDate(mem.unlockDate)}</strong>.
+      </p>
+    `;
+    return openModal('memoryDetailModal');
+  }
+
   document.getElementById('memoryDetailBody').innerHTML = `
     ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" />` : ''}
     <div class="memory-meta" style="margin-bottom:10px;">
@@ -783,7 +883,8 @@ function setupEvents() {
   });
 
   // Quick open modals
-  document.getElementById('quickMemoryBtn').addEventListener('click', openCreateMemoryModal);
+  document.getElementById('quickMemoryBtn').addEventListener('click', () => openCreateMemoryModal(false));
+  document.getElementById('newCapsuleBtn').addEventListener('click', () => openCreateMemoryModal(true));
   document.getElementById('quickDiaryBtn').addEventListener('click', () => {
     document.getElementById('diaryForm').reset();
     document.getElementById('diaryDate').value = getTodayParts().iso;
@@ -838,6 +939,7 @@ function setupEvents() {
       category: document.getElementById('memoryCategory').value,
       albumId: document.getElementById('memoryAlbum').value,
       people,
+      unlockDate: document.getElementById('memoryUnlockDate').value,
       photo,
       story: document.getElementById('memoryStory').value.trim()
     };
