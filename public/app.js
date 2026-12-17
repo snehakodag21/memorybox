@@ -118,8 +118,17 @@ function showAuthGate() {
   document.getElementById('authGate').classList.remove('hidden');
 }
 
+function getTimeGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 function showAppForUser(user) {
   currentUser = user;
+  const firstName = (user.name || 'Archive Owner').split(' ')[0];
+  document.getElementById('personalGreeting').textContent = `${getTimeGreeting()}, ${firstName} • Personal Archive`;
   document.getElementById('currentUserName').textContent = user.name || 'Archive Owner';
   document.getElementById('currentUserEmail').textContent = user.email || '';
   document.getElementById('authGate').classList.add('hidden');
@@ -863,6 +872,19 @@ function setupEvents() {
   // Close modal buttons
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+
+  // Dark mode toggle (persisted per browser)
+  const darkToggle = document.getElementById('darkModeToggle');
+  const savedTheme = localStorage.getItem('memorybox_theme');
+  if (savedTheme === 'dark') {
+    document.body.classList.add('dark-theme');
+    darkToggle.checked = true;
+  }
+  darkToggle.addEventListener('change', (e) => {
+    const isDark = e.target.checked;
+    document.body.classList.toggle('dark-theme', isDark);
+    localStorage.setItem('memorybox_theme', isDark ? 'dark' : 'light');
   });
 
   // Privacy blur toggle
