@@ -1198,4 +1198,46 @@ body.privacy-blur .private-sensitive:hover {
   border-radius: 999px;
 }
 
+/* Custom MemoryBox Sticker Logo */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.auth-logo-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.auth-logo {
+  width: 245px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 16px;
+  mix-blend-mode: multiply;
+}
+
+.sidebar-logo-wrap {
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-logo {
+  width: 100%;
+  max-width: 215px;
+  margin: 0 auto;
+  display: block;
+  height: auto;
+  border-radius: 12px;
+  mix-blend-mode: multiply;
+}
+
 
