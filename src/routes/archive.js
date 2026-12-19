@@ -5,7 +5,8 @@ const Memory = require('../models/Memory');
 const DiaryEntry = require('../models/DiaryEntry');
 const Reminder = require('../models/Reminder');
 const DocumentItem = require('../models/DocumentItem');
-const { requireAuth } = require('../middleware/auth');
+const User = require('../models/User');
+const { requireAuth, isJournalUnlockedForUser } = require('../middleware/auth');
 const { seedSampleArchiveForUser } = require('../utils/seedUserArchive');
 
 const router = express.Router();
@@ -77,7 +78,8 @@ function formatMemory(doc) {
 router.get('/archive', async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const [memories, albums, diary, reminders, documents] = await Promise.all([
+    const [userDoc, memories, albums, diary, reminders, documents] = await Promise.all([
+      User.findById(userId).select('journalPinHash journalPinVersion').lean(),
       Memory.find({ userId }).sort({ date: -1, createdAt: -1 }),
       Album.find({ userId }).sort({ createdAt: 1 }),
       DiaryEntry.find({ userId }).sort({ date: -1, createdAt: -1 }),
@@ -85,10 +87,16 @@ router.get('/archive', async (req, res, next) => {
       DocumentItem.find({ userId }).sort({ createdAt: -1 })
     ]);
 
+    const hasJournalPin = Boolean(userDoc && userDoc.journalPinHash);
+    const journalUnlocked = isJournalUnlockedForUser(req, userDoc);
+
     res.json({
       memories: memories.map(formatMemory),
       albums: albums.map(formatDoc),
-      diary: diary.map(formatDoc),
+      diary: journalUnlocked ? diary.map(formatDoc) : [],
+      hasJournalPin,
+      journalLocked: hasJournalPin && !journalUnlocked,
+      diaryCount: diary.length,
       reminders: reminders.map(formatDoc),
       documents: documents.map(formatDoc)
     });
@@ -246,9 +254,19 @@ router.delete('/albums/:id', async (req, res, next) => {
 });
 
 // ---- Diary ----
+async function ensureJournalUnlocked(req, res) {
+  const userDoc = await User.findById(req.user.id).select('journalPinHash journalPinVersion').lean();
+  if (!isJournalUnlockedForUser(req, userDoc)) {
+    res.status(403).json({ error: 'Journal is locked. Enter your PIN to unlock it first.' });
+    return false;
+  }
+  return true;
+}
+
 router.post('/diary', async (req, res, next) => {
   try {
-    const { date, mood, title, content } = req.body || {};
+    if (!(await ensureJournalUnlocked(req, res))) return;
+    const { date, mood, title, content, photos } = req.body || {};
     if (!date || !title || !content) {
       return res.status(400).json({ error: 'Date, title, and content are required.' });
     }
@@ -257,7 +275,8 @@ router.post('/diary', async (req, res, next) => {
       date,
       mood: mood || 'Grateful',
       title,
-      content
+      content,
+      photos: sanitizePhotosArray(photos)
     });
     res.status(201).json({ entry: formatDoc(created) });
   } catch (err) {
@@ -267,6 +286,7 @@ router.post('/diary', async (req, res, next) => {
 
 router.delete('/diary/:id', async (req, res, next) => {
   try {
+    if (!(await ensureJournalUnlocked(req, res))) return;
     if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid entry ID.' });
     const deleted = await DiaryEntry.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
     if (!deleted) return res.status(404).json({ error: 'Diary entry not found.' });

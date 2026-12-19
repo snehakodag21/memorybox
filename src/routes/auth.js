@@ -5,6 +5,9 @@ const {
   signAuthToken,
   setAuthCookie,
   clearAuthCookie,
+  signJournalUnlockToken,
+  setJournalUnlockCookie,
+  clearJournalUnlockCookie,
   requireAuth
 } = require('../middleware/auth');
 const { seedSampleArchiveForUser } = require('../utils/seedUserArchive');
@@ -81,11 +84,107 @@ router.post('/login', async (req, res, next) => {
 
 router.post('/logout', (_req, res) => {
   clearAuthCookie(res);
+  clearJournalUnlockCookie(res);
   res.json({ ok: true });
 });
 
-router.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.user });
+router.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    const userDoc = await User.findById(req.user.id).select('journalPinHash').lean();
+    res.json({
+      user: {
+        ...req.user,
+        hasJournalPin: Boolean(userDoc && userDoc.journalPinHash)
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---- Journal PIN Lock Endpoints ----
+function isValidPin(pin) {
+  return /^\d{4,6}$/.test(String(pin || '').trim());
+}
+
+router.post('/journal-pin', requireAuth, async (req, res, next) => {
+  try {
+    const pin = String(req.body?.pin || '').trim();
+    const currentPin = String(req.body?.currentPin || '').trim();
+
+    if (!isValidPin(pin)) {
+      return res.status(400).json({ error: 'Journal PIN must be 4 to 6 digits.' });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+
+    if (user.journalPinHash) {
+      const ok = await bcrypt.compare(currentPin, user.journalPinHash);
+      if (!ok) {
+        return res.status(401).json({ error: 'Current PIN is incorrect.' });
+      }
+    }
+
+    user.journalPinHash = await bcrypt.hash(pin, 10);
+    user.journalPinVersion = (user.journalPinVersion || 0) + 1;
+    await user.save();
+
+    setJournalUnlockCookie(res, signJournalUnlockToken(user._id, user.journalPinVersion));
+    res.json({ ok: true, hasJournalPin: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/journal-pin', requireAuth, async (req, res, next) => {
+  try {
+    const currentPin = String(req.body?.currentPin || '').trim();
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+
+    if (user.journalPinHash) {
+      const ok = await bcrypt.compare(currentPin, user.journalPinHash);
+      if (!ok) {
+        return res.status(401).json({ error: 'Current PIN is incorrect.' });
+      }
+    }
+
+    user.journalPinHash = '';
+    user.journalPinVersion = (user.journalPinVersion || 0) + 1;
+    await user.save();
+
+    clearJournalUnlockCookie(res);
+    res.json({ ok: true, hasJournalPin: false });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/journal-unlock', requireAuth, async (req, res, next) => {
+  try {
+    const pin = String(req.body?.pin || '').trim();
+    const user = await User.findById(req.user.id).select('journalPinHash journalPinVersion').lean();
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    if (!user.journalPinHash) {
+      return res.json({ ok: true, unlocked: true });
+    }
+
+    const ok = await bcrypt.compare(pin, user.journalPinHash);
+    if (!ok) {
+      return res.status(401).json({ error: 'Incorrect Journal PIN.' });
+    }
+
+    setJournalUnlockCookie(res, signJournalUnlockToken(user._id, user.journalPinVersion));
+    res.json({ ok: true, unlocked: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/journal-lock', requireAuth, (_req, res) => {
+  clearJournalUnlockCookie(res);
+  res.json({ ok: true, locked: true });
 });
 
 module.exports = router;

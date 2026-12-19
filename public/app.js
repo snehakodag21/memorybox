@@ -20,6 +20,9 @@ let state = {
   memories: [],
   albums: [],
   diary: [],
+  hasJournalPin: false,
+  journalLocked: false,
+  diaryCount: 0,
   reminders: [],
   documents: []
 };
@@ -29,6 +32,7 @@ let activeAlbumId = null;
 let homeFavoritesOnly = false;
 let memoriesFavoritesOnly = false;
 let pendingNotePhotos = [];
+let pendingDiaryPhotos = [];
 
 // ---------- Helpers ----------
 
@@ -156,6 +160,9 @@ async function loadArchiveFromServer() {
     memories: data.memories || [],
     albums: data.albums || [],
     diary: data.diary || [],
+    hasJournalPin: Boolean(data.hasJournalPin),
+    journalLocked: Boolean(data.journalLocked),
+    diaryCount: Number(data.diaryCount || 0),
     reminders: data.reminders || [],
     documents: data.documents || []
   };
@@ -279,6 +286,19 @@ function renderBadges() {
 
   const otdCount = getOnThisDayMemories().length;
   document.getElementById('otdNavDot').classList.toggle('hidden', otdCount === 0);
+
+  document.getElementById('journalNavLockBadge').classList.toggle('hidden', !state.journalLocked);
+  const pinStatus = document.getElementById('settingsJournalPinStatus');
+  const pinBtn = document.getElementById('settingsJournalPinBtn');
+  if (state.hasJournalPin) {
+    pinStatus.textContent = state.journalLocked
+      ? 'PIN lock is active (Journal is currently locked).'
+      : 'PIN lock is active (Journal is currently unlocked).';
+    pinBtn.textContent = 'Manage PIN';
+  } else {
+    pinStatus.textContent = 'Protect your private journal entries with a 4–6 digit PIN.';
+    pinBtn.textContent = 'Set PIN';
+  }
 }
 
 function renderMemoryCardHtml(mem, extraTag = '') {
@@ -724,7 +744,37 @@ function renderCapsules() {
 }
 
 function renderDiary() {
-  const query = document.getElementById('diarySearchInput').value.trim().toLowerCase();
+  const lockScreen = document.getElementById('journalLockScreen');
+  const list = document.getElementById('diaryList');
+  const searchInput = document.getElementById('diarySearchInput');
+  const writeBtn = document.getElementById('newDiaryBtn');
+  const setupPinBtn = document.getElementById('setupJournalPinBtn');
+  const managePinBtn = document.getElementById('manageJournalPinBtn');
+  const lockNowBtn = document.getElementById('lockJournalNowBtn');
+
+  setupPinBtn.classList.toggle('hidden', state.hasJournalPin);
+  managePinBtn.classList.toggle('hidden', !state.hasJournalPin || state.journalLocked);
+  lockNowBtn.classList.toggle('hidden', !state.hasJournalPin || state.journalLocked);
+
+  if (state.journalLocked) {
+    searchInput.classList.add('hidden');
+    writeBtn.classList.add('hidden');
+    lockScreen.classList.remove('hidden');
+    list.classList.add('hidden');
+    const countText = state.diaryCount > 0
+      ? ` (${state.diaryCount} ${state.diaryCount === 1 ? 'entry' : 'entries'} protected)`
+      : '';
+    document.getElementById('journalLockedCountNote').textContent =
+      `Enter your 4–6 digit PIN to read or write journal entries${countText}.`;
+    return;
+  }
+
+  searchInput.classList.remove('hidden');
+  writeBtn.classList.remove('hidden');
+  lockScreen.classList.add('hidden');
+  list.classList.remove('hidden');
+
+  const query = searchInput.value.trim().toLowerCase();
   const entries = [...state.diary]
     .filter((d) => {
       if (!query) return true;
@@ -732,15 +782,18 @@ function renderDiary() {
     })
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const list = document.getElementById('diaryList');
   if (entries.length === 0) {
     list.innerHTML = `<div class="empty-state">No journal entries found.</div>`;
     return;
   }
 
   list.innerHTML = entries
-    .map(
-      (d) => `
+    .map((d) => {
+      const photos = Array.isArray(d.photos) ? d.photos : [];
+      const photosHtml = photos.length > 0
+        ? `<div class="diary-photos-grid">${photos.map((src, i) => `<img src="${escapeHtml(src)}" alt="Journal photo ${i + 1}" loading="lazy" />`).join('')}</div>`
+        : '';
+      return `
       <article class="diary-card private-sensitive">
         <div class="diary-head">
           <div style="display:flex; gap:8px; align-items:center;">
@@ -751,9 +804,10 @@ function renderDiary() {
         </div>
         <h3 class="diary-title">${escapeHtml(d.title)}</h3>
         <p class="diary-text">${escapeHtml(d.content)}</p>
+        ${photosHtml}
       </article>
-    `
-    )
+    `;
+    })
     .join('');
 }
 
@@ -884,27 +938,92 @@ function compressImageAsDataUrl(file, maxDim = 1200) {
   });
 }
 
-function renderNotePhotosPreview() {
-  const grid = document.getElementById('notePhotosPreviewGrid');
-  const hint = document.getElementById('notePhotosCountHint');
-  if (pendingNotePhotos.length === 0) {
+function renderAttachmentGrid({ photos, gridId, hintId, removeAttr, maxCount, defaultHint }) {
+  const grid = document.getElementById(gridId);
+  const hint = document.getElementById(hintId);
+  if (photos.length === 0) {
     grid.innerHTML = '';
     grid.classList.add('hidden');
-    hint.textContent = 'Up to 8 photos (sealed with Time Capsule if locked)';
+    hint.textContent = defaultHint;
     return;
   }
-  hint.textContent = `${pendingNotePhotos.length} / 8 photo(s) attached to this note`;
+  hint.textContent = `${photos.length} / ${maxCount} photo(s) attached`;
   grid.classList.remove('hidden');
-  grid.innerHTML = pendingNotePhotos
+  grid.innerHTML = photos
     .map(
       (src, idx) => `
       <div class="note-photo-item">
-        <img src="${escapeHtml(src)}" alt="Attached note photo ${idx + 1}" />
-        <button type="button" class="note-photo-remove" data-remove-note-photo="${idx}" aria-label="Remove photo">×</button>
+        <img src="${escapeHtml(src)}" alt="Attached photo ${idx + 1}" />
+        <button type="button" class="note-photo-remove" ${removeAttr}="${idx}" aria-label="Remove photo">×</button>
       </div>
     `
     )
     .join('');
+}
+
+function renderNotePhotosPreview() {
+  renderAttachmentGrid({
+    photos: pendingNotePhotos,
+    gridId: 'notePhotosPreviewGrid',
+    hintId: 'notePhotosCountHint',
+    removeAttr: 'data-remove-note-photo',
+    maxCount: 8,
+    defaultHint: 'Up to 8 photos (sealed with Time Capsule if locked)'
+  });
+}
+
+function renderDiaryPhotosPreview() {
+  renderAttachmentGrid({
+    photos: pendingDiaryPhotos,
+    gridId: 'diaryPhotosPreviewGrid',
+    hintId: 'diaryPhotosCountHint',
+    removeAttr: 'data-remove-diary-photo',
+    maxCount: 6,
+    defaultHint: 'Up to 6 photos'
+  });
+}
+
+async function appendCompressedImages(files, targetArray, maxCount, renderFn) {
+  if (!files || files.length === 0) return;
+  const remaining = maxCount - targetArray.length;
+  if (remaining <= 0) {
+    return showToast(`Maximum ${maxCount} photos allowed.`);
+  }
+  for (const file of files.slice(0, remaining)) {
+    try {
+      const compressed = await compressImageAsDataUrl(file);
+      if (compressed) targetArray.push(compressed);
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+  renderFn();
+}
+
+function openJournalPinModal() {
+  document.getElementById('journalPinForm').reset();
+  const errBox = document.getElementById('journalPinError');
+  errBox.textContent = '';
+  errBox.classList.add('hidden');
+
+  const currentWrap = document.getElementById('currentJournalPinWrap');
+  const currentInput = document.getElementById('currentJournalPinInput');
+  const removeBtn = document.getElementById('removeJournalPinBtn');
+
+  if (state.hasJournalPin) {
+    document.getElementById('journalPinModalTitle').textContent = 'Manage Journal PIN';
+    document.getElementById('journalPinModalSub').textContent = 'Change your 4–6 digit PIN or remove the journal lock.';
+    currentWrap.classList.remove('hidden');
+    currentInput.required = true;
+    removeBtn.classList.remove('hidden');
+  } else {
+    document.getElementById('journalPinModalTitle').textContent = 'Set Journal PIN';
+    document.getElementById('journalPinModalSub').textContent = 'Choose a 4–6 digit PIN to lock My Journal.';
+    currentWrap.classList.add('hidden');
+    currentInput.required = false;
+    removeBtn.classList.add('hidden');
+  }
+  openModal('journalPinModal');
 }
 
 function openCreateMemoryModal(defaultCapsuleMode = false) {
@@ -1166,7 +1285,91 @@ function setupEvents() {
   document.getElementById('newDiaryBtn').addEventListener('click', () => {
     document.getElementById('diaryForm').reset();
     document.getElementById('diaryDate').value = getTodayParts().iso;
+    pendingDiaryPhotos = [];
+    renderDiaryPhotosPreview();
     openModal('diaryModal');
+  });
+
+  // Journal Lock & PIN Controls
+  document.getElementById('setupJournalPinBtn').addEventListener('click', openJournalPinModal);
+  document.getElementById('manageJournalPinBtn').addEventListener('click', openJournalPinModal);
+  document.getElementById('settingsJournalPinBtn').addEventListener('click', openJournalPinModal);
+
+  document.getElementById('lockJournalNowBtn').addEventListener('click', async () => {
+    try {
+      await apiRequest('/api/auth/journal-lock', { method: 'POST' });
+      await loadArchiveFromServer();
+      showToast('Journal locked.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('journalUnlockForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('journalUnlockError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+    const pin = document.getElementById('journalUnlockPinInput').value.trim();
+    try {
+      await apiRequest('/api/auth/journal-unlock', { method: 'POST', body: { pin } });
+      document.getElementById('journalUnlockPinInput').value = '';
+      await loadArchiveFromServer();
+      showToast('Journal unlocked.');
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('journalPinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('journalPinError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+
+    const currentPin = document.getElementById('currentJournalPinInput').value.trim();
+    const pin = document.getElementById('newJournalPinInput').value.trim();
+    const confirmPin = document.getElementById('confirmJournalPinInput').value.trim();
+    if (pin !== confirmPin) {
+      errBox.textContent = 'New PIN and confirmation PIN do not match.';
+      return errBox.classList.remove('hidden');
+    }
+    try {
+      await apiRequest('/api/auth/journal-pin', {
+        method: 'POST',
+        body: { pin, currentPin }
+      });
+      closeModal('journalPinModal');
+      await loadArchiveFromServer();
+      showToast('Journal PIN saved.');
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('removeJournalPinBtn').addEventListener('click', async () => {
+    const errBox = document.getElementById('journalPinError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+    const currentPin = document.getElementById('currentJournalPinInput').value.trim();
+    if (!currentPin) {
+      errBox.textContent = 'Enter your current PIN to remove the lock.';
+      return errBox.classList.remove('hidden');
+    }
+    try {
+      await apiRequest('/api/auth/journal-pin', {
+        method: 'DELETE',
+        body: { currentPin }
+      });
+      closeModal('journalPinModal');
+      await loadArchiveFromServer();
+      showToast('Journal PIN lock removed.');
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
   });
   document.getElementById('newAlbumBtn').addEventListener('click', () => {
     document.getElementById('albumForm').reset();
@@ -1206,23 +1409,17 @@ function setupEvents() {
     document.getElementById('notePhotosFiles').click();
   });
   document.getElementById('notePhotosFiles').addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const remainingSlots = 8 - pendingNotePhotos.length;
-    if (remainingSlots <= 0) {
-      e.target.value = '';
-      return showToast('Maximum 8 photos can be attached to one note.');
-    }
-    for (const file of files.slice(0, remainingSlots)) {
-      try {
-        const compressed = await compressImageAsDataUrl(file);
-        if (compressed) pendingNotePhotos.push(compressed);
-      } catch (err) {
-        showToast(err.message);
-      }
-    }
+    await appendCompressedImages(Array.from(e.target.files || []), pendingNotePhotos, 8, renderNotePhotosPreview);
     e.target.value = '';
-    renderNotePhotosPreview();
+  });
+
+  // Multiple photos inside Journal Entry modal
+  document.getElementById('diaryPhotosTrigger').addEventListener('click', () => {
+    document.getElementById('diaryPhotosFiles').click();
+  });
+  document.getElementById('diaryPhotosFiles').addEventListener('change', async (e) => {
+    await appendCompressedImages(Array.from(e.target.files || []), pendingDiaryPhotos, 6, renderDiaryPhotosPreview);
+    e.target.value = '';
   });
 
   // Memory submit
@@ -1317,10 +1514,12 @@ function setupEvents() {
           date: document.getElementById('diaryDate').value,
           mood: document.getElementById('diaryMood').value,
           title: document.getElementById('diaryTitle').value.trim(),
-          content: document.getElementById('diaryContent').value.trim()
+          content: document.getElementById('diaryContent').value.trim(),
+          photos: pendingDiaryPhotos
         }
       });
       state.diary.unshift(entry);
+      pendingDiaryPhotos = [];
       closeModal('diaryModal');
       renderAll();
       showToast('Journal entry saved.');
@@ -1423,6 +1622,14 @@ function setupEvents() {
       const idx = Number(removeNotePhotoBtn.dataset.removeNotePhoto);
       pendingNotePhotos = pendingNotePhotos.filter((_, i) => i !== idx);
       renderNotePhotosPreview();
+      return;
+    }
+
+    const removeDiaryPhotoBtn = e.target.closest('[data-remove-diary-photo]');
+    if (removeDiaryPhotoBtn) {
+      const idx = Number(removeDiaryPhotoBtn.dataset.removeDiaryPhoto);
+      pendingDiaryPhotos = pendingDiaryPhotos.filter((_, i) => i !== idx);
+      renderDiaryPhotosPreview();
       return;
     }
 

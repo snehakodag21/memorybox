@@ -83,6 +83,7 @@
         <button class="nav-link" data-view="diary">
           <span class="nav-svg" aria-hidden="true">♡</span>
           <span>My Journal</span>
+          <span class="nav-journal-lock hidden" id="journalNavLockBadge" aria-label="Locked">🔒</span>
         </button>
         <button class="nav-link" data-view="timeline">
           <span class="nav-svg" aria-hidden="true">⧖</span>
@@ -315,11 +316,29 @@
               <p class="eyebrow-muted">PRIVATE REFLECTIONS</p>
               <h2 class="section-serif-title">My Journal</h2>
             </div>
-            <div class="subpage-actions">
+            <div class="subpage-actions" id="diaryToolbarActions">
               <input type="text" id="diarySearchInput" class="pill-search-inline" placeholder="Search journal..." />
+              <button type="button" class="pill-outline-btn" id="setupJournalPinBtn">🔒 Set Journal Lock</button>
+              <button type="button" class="pill-outline-btn hidden" id="manageJournalPinBtn">⚙ PIN Settings</button>
+              <button type="button" class="pill-outline-btn hidden" id="lockJournalNowBtn">🔒 Lock Now</button>
               <button type="button" class="btn-plum btn-pill" id="newDiaryBtn">+ Write entry</button>
             </div>
           </div>
+
+          <div class="journal-lock-screen hidden" id="journalLockScreen">
+            <div class="journal-lock-card">
+              <div class="journal-lock-icon" aria-hidden="true">🔒</div>
+              <p class="eyebrow-rose">PRIVATE VAULT</p>
+              <h3 class="modal-serif-title">Your Journal is Locked</h3>
+              <p class="modal-sub" id="journalLockedCountNote">Enter your 4–6 digit PIN to read or write journal entries.</p>
+              <form id="journalUnlockForm" class="journal-unlock-form">
+                <input type="password" id="journalUnlockPinInput" class="field-input journal-pin-input" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required placeholder="Enter PIN" autocomplete="off" />
+                <button type="submit" class="btn-plum btn-pill btn-full">Unlock Journal</button>
+              </form>
+              <p class="auth-error hidden" id="journalUnlockError"></p>
+            </div>
+          </div>
+
           <div class="diary-list" id="diaryList"></div>
         </section>
 
@@ -421,6 +440,13 @@
                 <input type="checkbox" id="privacyBlurToggle" />
                 <span class="slider"></span>
               </label>
+            </div>
+            <div class="setting-card">
+              <div>
+                <h4>Journal PIN Lock</h4>
+                <p id="settingsJournalPinStatus">Protect your private journal entries with a 4–6 digit PIN.</p>
+              </div>
+              <button type="button" class="pill-outline-btn" id="settingsJournalPinBtn">Set PIN</button>
             </div>
             <div class="setting-card">
               <div>
@@ -601,9 +627,15 @@
         <label class="field-label">Title *
           <input type="text" id="diaryTitle" class="field-input" required placeholder="e.g., A quiet Sunday evening" />
         </label>
-        <label class="field-label">Your thoughts *
+        <div class="field-label">Your thoughts *
           <textarea id="diaryContent" rows="5" class="field-input" required placeholder="Write freely about your day..."></textarea>
-        </label>
+          <div class="note-photos-bar">
+            <button type="button" class="pill-outline-btn" id="diaryPhotosTrigger">📷 Add photos to this entry</button>
+            <span class="note-photos-hint" id="diaryPhotosCountHint">Up to 6 photos</span>
+            <input type="file" id="diaryPhotosFiles" accept="image/*" multiple class="hidden" />
+          </div>
+          <div class="note-photos-grid hidden" id="diaryPhotosPreviewGrid"></div>
+        </div>
       </div>
       <div class="modal-actions-row">
         <button type="button" class="btn-outline-rect" data-close-modal="diaryModal">Cancel</button>
@@ -692,6 +724,37 @@
       <div class="modal-actions-row">
         <button type="button" class="btn-outline-rect" data-close-modal="docModal">Cancel</button>
         <button type="submit" class="btn-plum-rect">Save to vault</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL: JOURNAL PIN SETTINGS -->
+  <div class="modal-backdrop hidden" id="journalPinModal">
+    <form id="journalPinForm" class="modal-card modal-reference">
+      <div class="modal-head-ref">
+        <div>
+          <p class="eyebrow-rose">JOURNAL SECURITY</p>
+          <h3 class="modal-serif-title" id="journalPinModalTitle">Set Journal PIN</h3>
+          <p class="modal-sub" id="journalPinModalSub">Choose a 4–6 digit PIN to lock My Journal.</p>
+        </div>
+        <button type="button" class="round-close-btn" data-close-modal="journalPinModal" aria-label="Close">✕</button>
+      </div>
+      <div class="auth-error hidden" id="journalPinError"></div>
+      <div class="modal-fields">
+        <label class="field-label hidden" id="currentJournalPinWrap">Current PIN *
+          <input type="password" id="currentJournalPinInput" class="field-input journal-pin-input" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="••••" autocomplete="off" />
+        </label>
+        <label class="field-label">New PIN (4–6 digits) *
+          <input type="password" id="newJournalPinInput" class="field-input journal-pin-input" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required placeholder="e.g., 1234" autocomplete="off" />
+        </label>
+        <label class="field-label">Confirm New PIN *
+          <input type="password" id="confirmJournalPinInput" class="field-input journal-pin-input" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required placeholder="Repeat PIN" autocomplete="off" />
+        </label>
+      </div>
+      <div class="modal-actions-row">
+        <button type="button" class="btn-outline-rect hidden" id="removeJournalPinBtn" style="color:var(--danger); border-color:rgba(184,74,74,0.35);">Remove Lock</button>
+        <button type="button" class="btn-outline-rect" data-close-modal="journalPinModal">Cancel</button>
+        <button type="submit" class="btn-plum-rect">Save PIN</button>
       </div>
     </form>
   </div>

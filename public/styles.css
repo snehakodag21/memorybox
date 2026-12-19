@@ -2120,3 +2120,68 @@ body.dark-theme .upload-dropzone {
   margin-bottom: 0;
   border: 1px solid var(--line);
 }
+
+/* Journal PIN Lock Screen & Diary Photos */
+.nav-journal-lock {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.journal-lock-screen {
+  display: grid;
+  place-items: center;
+  padding: 26px 12px;
+}
+
+.journal-lock-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 30px 28px;
+  text-align: center;
+  box-shadow: var(--shadow-soft);
+}
+
+.journal-lock-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background: var(--nav-active-bg);
+  color: var(--nav-active-ink);
+  font-size: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.journal-unlock-form {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.journal-pin-input {
+  text-align: center;
+  letter-spacing: 0.35em;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.diary-photos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.diary-photos-grid img {
+  width: 100%;
+  height: 145px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  display: block;
+}
