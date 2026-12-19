@@ -36,6 +36,31 @@
           <input type="password" id="loginPassword" class="field-input" required placeholder="Enter your password" autocomplete="current-password" />
         </label>
         <button type="submit" class="btn-plum btn-full" id="loginSubmitBtn">Sign In to My Space</button>
+        <div style="text-align:center; margin-top:4px;">
+          <button type="button" class="text-action-link" id="openForgotPasswordBtn">Forgot password?</button>
+        </div>
+      </form>
+
+      <form id="forgotPasswordForm" class="modal-form hidden">
+        <label class="field-label">Account Email Address
+          <input type="email" id="forgotEmailInput" class="field-input" required placeholder="you@example.com" autocomplete="email" />
+        </label>
+        <div id="forgotStep2" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="background:var(--paper); border:1px solid var(--line); border-radius:11px; padding:10px 12px;">
+            <p class="eyebrow-muted" style="margin-bottom:3px;">SECURITY QUESTION</p>
+            <strong id="forgotQuestionText" style="font-size:13px;"></strong>
+          </div>
+          <label class="field-label">Your Security Answer
+            <input type="text" id="forgotAnswerInput" class="field-input" placeholder="Enter your answer" autocomplete="off" />
+          </label>
+          <label class="field-label">New Password (min 6 characters)
+            <input type="password" id="forgotNewPasswordInput" class="field-input" minlength="6" placeholder="Choose a new password" autocomplete="new-password" />
+          </label>
+        </div>
+        <button type="submit" class="btn-plum btn-full" id="forgotSubmitBtn">Find My Security Question</button>
+        <div style="text-align:center; margin-top:4px;">
+          <button type="button" class="text-action-link" id="backToLoginBtn">← Back to Sign In</button>
+        </div>
       </form>
 
       <form id="signupForm" class="modal-form hidden">
@@ -47,6 +72,17 @@
         </label>
         <label class="field-label">Password (min 6 characters)
           <input type="password" id="signupPassword" class="field-input" required minlength="6" placeholder="Choose a password" autocomplete="new-password" />
+        </label>
+        <label class="field-label">Security Question (for Forgot Password)
+          <select id="signupRecoveryQuestion" class="field-input">
+            <option value="What city were you born in?">What city were you born in?</option>
+            <option value="What is your favorite childhood memory?">What is your favorite childhood memory?</option>
+            <option value="What is your best friend's name?">What is your best friend's name?</option>
+            <option value="What is your first pet's name?">What is your first pet's name?</option>
+          </select>
+        </label>
+        <label class="field-label">Security Answer *
+          <input type="text" id="signupRecoveryAnswer" class="field-input" required minlength="2" placeholder="Answer used if you forget password" autocomplete="off" />
         </label>
         <button type="submit" class="btn-plum btn-full" id="signupSubmitBtn">Create My MemoryBox</button>
       </form>
@@ -336,6 +372,9 @@
                 <button type="submit" class="btn-plum btn-pill btn-full">Unlock Journal</button>
               </form>
               <p class="auth-error hidden" id="journalUnlockError"></p>
+              <div style="margin-top:12px;">
+                <button type="button" class="text-action-link" id="openResetJournalPinBtn">Forgot PIN? Reset with account password</button>
+              </div>
             </div>
           </div>
 
@@ -447,6 +486,13 @@
                 <p id="settingsJournalPinStatus">Protect your private journal entries with a 4–6 digit PIN.</p>
               </div>
               <button type="button" class="pill-outline-btn" id="settingsJournalPinBtn">Set PIN</button>
+            </div>
+            <div class="setting-card">
+              <div>
+                <h4>Account Recovery Question</h4>
+                <p id="settingsRecoveryStatus">Set a security question so you can use Forgot Password anytime.</p>
+              </div>
+              <button type="button" class="pill-outline-btn" id="manageRecoveryBtn">Set Question</button>
             </div>
             <div class="setting-card">
               <div>
@@ -755,6 +801,68 @@
         <button type="button" class="btn-outline-rect hidden" id="removeJournalPinBtn" style="color:var(--danger); border-color:rgba(184,74,74,0.35);">Remove Lock</button>
         <button type="button" class="btn-outline-rect" data-close-modal="journalPinModal">Cancel</button>
         <button type="submit" class="btn-plum-rect">Save PIN</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL: ACCOUNT RECOVERY QUESTION -->
+  <div class="modal-backdrop hidden" id="recoveryModal">
+    <form id="recoveryForm" class="modal-card modal-reference">
+      <div class="modal-head-ref">
+        <div>
+          <p class="eyebrow-rose">ACCOUNT RECOVERY</p>
+          <h3 class="modal-serif-title">Security Question</h3>
+          <p class="modal-sub">Used by Forgot Password if you ever forget your login password.</p>
+        </div>
+        <button type="button" class="round-close-btn" data-close-modal="recoveryModal" aria-label="Close">✕</button>
+      </div>
+      <div class="auth-error hidden" id="recoveryFormError"></div>
+      <div class="modal-fields">
+        <label class="field-label">Security Question *
+          <select id="recoveryQuestionSelect" class="field-input">
+            <option value="What city were you born in?">What city were you born in?</option>
+            <option value="What is your favorite childhood memory?">What is your favorite childhood memory?</option>
+            <option value="What is your best friend's name?">What is your best friend's name?</option>
+            <option value="What is your first pet's name?">What is your first pet's name?</option>
+          </select>
+        </label>
+        <label class="field-label">Your Security Answer *
+          <input type="text" id="recoveryAnswerInput" class="field-input" required minlength="2" placeholder="Enter your answer" autocomplete="off" />
+        </label>
+        <label class="field-label">Confirm Account Password *
+          <input type="password" id="recoveryPasswordInput" class="field-input" required placeholder="Enter your current login password" autocomplete="current-password" />
+        </label>
+      </div>
+      <div class="modal-actions-row">
+        <button type="button" class="btn-outline-rect" data-close-modal="recoveryModal">Cancel</button>
+        <button type="submit" class="btn-plum-rect">Save Security Question</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL: FORGOT JOURNAL PIN RESET -->
+  <div class="modal-backdrop hidden" id="resetJournalPinModal">
+    <form id="resetJournalPinForm" class="modal-card modal-reference">
+      <div class="modal-head-ref">
+        <div>
+          <p class="eyebrow-rose">JOURNAL RECOVERY</p>
+          <h3 class="modal-serif-title">Reset Journal PIN</h3>
+          <p class="modal-sub">Verify your account login password to set a new PIN or remove the lock.</p>
+        </div>
+        <button type="button" class="round-close-btn" data-close-modal="resetJournalPinModal" aria-label="Close">✕</button>
+      </div>
+      <div class="auth-error hidden" id="resetJournalPinError"></div>
+      <div class="modal-fields">
+        <label class="field-label">Account Login Password *
+          <input type="password" id="resetPinAccountPassword" class="field-input" required placeholder="Enter your MemoryBox login password" autocomplete="current-password" />
+        </label>
+        <label class="field-label">New PIN (4–6 digits, or leave blank to remove lock)
+          <input type="password" id="resetPinNewInput" class="field-input journal-pin-input" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="Optional new PIN" autocomplete="off" />
+        </label>
+      </div>
+      <div class="modal-actions-row">
+        <button type="button" class="btn-outline-rect" data-close-modal="resetJournalPinModal">Cancel</button>
+        <button type="submit" class="btn-plum-rect">Reset PIN</button>
       </div>
     </form>
   </div>

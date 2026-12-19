@@ -299,6 +299,16 @@ function renderBadges() {
     pinStatus.textContent = 'Protect your private journal entries with a 4–6 digit PIN.';
     pinBtn.textContent = 'Set PIN';
   }
+
+  const recStatus = document.getElementById('settingsRecoveryStatus');
+  const recBtn = document.getElementById('manageRecoveryBtn');
+  if (currentUser && currentUser.hasRecoveryQuestion) {
+    recStatus.textContent = `Active question: "${currentUser.recoveryQuestion}"`;
+    recBtn.textContent = 'Update Question';
+  } else {
+    recStatus.textContent = 'Set a security question so you can use Forgot Password anytime.';
+    recBtn.textContent = 'Set Question';
+  }
 }
 
 function renderMemoryCardHtml(mem, extraTag = '') {
@@ -1126,21 +1136,83 @@ function setupAuthEvents() {
   const signupTab = document.getElementById('showSignupTab');
   const loginForm = document.getElementById('loginForm');
   const signupForm = document.getElementById('signupForm');
+  const forgotForm = document.getElementById('forgotPasswordForm');
+  const forgotStep2 = document.getElementById('forgotStep2');
+  const forgotSubmitBtn = document.getElementById('forgotSubmitBtn');
+  let forgotQuestionLoaded = false;
 
-  loginTab.addEventListener('click', () => {
+  function showLoginMode() {
     loginTab.classList.add('active');
     signupTab.classList.remove('active');
     loginForm.classList.remove('hidden');
     signupForm.classList.add('hidden');
+    forgotForm.classList.add('hidden');
     showAuthError('');
-  });
+  }
+
+  loginTab.addEventListener('click', showLoginMode);
 
   signupTab.addEventListener('click', () => {
     signupTab.classList.add('active');
     loginTab.classList.remove('active');
     signupForm.classList.remove('hidden');
     loginForm.classList.add('hidden');
+    forgotForm.classList.add('hidden');
     showAuthError('');
+  });
+
+  document.getElementById('openForgotPasswordBtn').addEventListener('click', () => {
+    forgotForm.reset();
+    forgotQuestionLoaded = false;
+    forgotStep2.classList.add('hidden');
+    document.getElementById('forgotAnswerInput').required = false;
+    document.getElementById('forgotNewPasswordInput').required = false;
+    forgotSubmitBtn.textContent = 'Find My Security Question';
+    document.getElementById('forgotEmailInput').value = document.getElementById('loginEmail').value.trim();
+    loginForm.classList.add('hidden');
+    signupForm.classList.add('hidden');
+    forgotForm.classList.remove('hidden');
+    showAuthError('');
+  });
+
+  document.getElementById('backToLoginBtn').addEventListener('click', showLoginMode);
+
+  forgotForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAuthError('');
+    const email = document.getElementById('forgotEmailInput').value.trim();
+
+    if (!forgotQuestionLoaded) {
+      try {
+        const { question } = await apiRequest('/api/auth/forgot-password/question', {
+          method: 'POST',
+          body: { email }
+        });
+        forgotQuestionLoaded = true;
+        document.getElementById('forgotQuestionText').textContent = question;
+        forgotStep2.classList.remove('hidden');
+        document.getElementById('forgotAnswerInput').required = true;
+        document.getElementById('forgotNewPasswordInput').required = true;
+        forgotSubmitBtn.textContent = 'Reset Password & Sign In';
+      } catch (err) {
+        showAuthError(err.message);
+      }
+      return;
+    }
+
+    const answer = document.getElementById('forgotAnswerInput').value.trim();
+    const newPassword = document.getElementById('forgotNewPasswordInput').value;
+    try {
+      const { user } = await apiRequest('/api/auth/forgot-password/reset', {
+        method: 'POST',
+        body: { email, answer, newPassword }
+      });
+      showAppForUser(user);
+      await loadArchiveFromServer();
+      showToast('Password updated! Welcome back.');
+    } catch (err) {
+      showAuthError(err.message);
+    }
   });
 
   loginForm.addEventListener('submit', async (e) => {
@@ -1153,7 +1225,8 @@ function setupAuthEvents() {
         method: 'POST',
         body: { email, password }
       });
-      showAppForUser(user);
+      const me = await apiRequest('/api/auth/me');
+      showAppForUser(me.user || user);
       await loadArchiveFromServer();
       showToast(`Welcome back, ${user.name}!`);
     } catch (err) {
@@ -1167,10 +1240,12 @@ function setupAuthEvents() {
     const name = document.getElementById('signupName').value.trim();
     const email = document.getElementById('signupEmail').value.trim();
     const password = document.getElementById('signupPassword').value;
+    const recoveryQuestion = document.getElementById('signupRecoveryQuestion').value;
+    const recoveryAnswer = document.getElementById('signupRecoveryAnswer').value.trim();
     try {
       const { user } = await apiRequest('/api/auth/signup', {
         method: 'POST',
-        body: { name, email, password }
+        body: { name, email, password, recoveryQuestion, recoveryAnswer }
       });
       showAppForUser(user);
       await loadArchiveFromServer();
@@ -1366,6 +1441,76 @@ function setupEvents() {
       closeModal('journalPinModal');
       await loadArchiveFromServer();
       showToast('Journal PIN lock removed.');
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  // Account Recovery Question in Settings
+  document.getElementById('manageRecoveryBtn').addEventListener('click', () => {
+    document.getElementById('recoveryForm').reset();
+    const errBox = document.getElementById('recoveryFormError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+    if (currentUser?.recoveryQuestion) {
+      document.getElementById('recoveryQuestionSelect').value = currentUser.recoveryQuestion;
+    }
+    openModal('recoveryModal');
+  });
+
+  document.getElementById('recoveryForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('recoveryFormError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+    try {
+      const data = await apiRequest('/api/auth/recovery-question', {
+        method: 'POST',
+        body: {
+          question: document.getElementById('recoveryQuestionSelect').value,
+          answer: document.getElementById('recoveryAnswerInput').value.trim(),
+          currentPassword: document.getElementById('recoveryPasswordInput').value
+        }
+      });
+      if (currentUser) {
+        currentUser.hasRecoveryQuestion = data.hasRecoveryQuestion;
+        currentUser.recoveryQuestion = data.recoveryQuestion;
+      }
+      closeModal('recoveryModal');
+      renderAll();
+      showToast('Security question saved!');
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  // Forgot Journal PIN reset via account password
+  document.getElementById('openResetJournalPinBtn').addEventListener('click', () => {
+    document.getElementById('resetJournalPinForm').reset();
+    const errBox = document.getElementById('resetJournalPinError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+    openModal('resetJournalPinModal');
+  });
+
+  document.getElementById('resetJournalPinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('resetJournalPinError');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+    try {
+      await apiRequest('/api/auth/journal-pin/reset', {
+        method: 'POST',
+        body: {
+          accountPassword: document.getElementById('resetPinAccountPassword').value,
+          newPin: document.getElementById('resetPinNewInput').value.trim()
+        }
+      });
+      closeModal('resetJournalPinModal');
+      await loadArchiveFromServer();
+      showToast('Journal PIN reset successfully!');
     } catch (err) {
       errBox.textContent = err.message;
       errBox.classList.remove('hidden');
