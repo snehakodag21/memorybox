@@ -50,12 +50,15 @@ function formatMemory(doc) {
   const todayIso = getTodayIso();
   const unlockDate = obj.unlockDate || '';
   const isLocked = Boolean(unlockDate && unlockDate > todayIso);
+  const notePhotos = Array.isArray(obj.photos) ? obj.photos : [];
+  const totalPhotosCount = (obj.photo ? 1 : 0) + notePhotos.length;
 
   if (isLocked) {
     return {
       ...obj,
       photo: '',
-      story: '',
+      photos: [],
+      totalPhotosCount,
       isLocked: true,
       daysUntilUnlock: getDaysUntilDate(unlockDate, todayIso)
     };
@@ -63,6 +66,8 @@ function formatMemory(doc) {
 
   return {
     ...obj,
+    photos: notePhotos,
+    totalPhotosCount,
     isLocked: false,
     daysUntilUnlock: 0
   };
@@ -103,9 +108,16 @@ router.post('/archive/seed', async (req, res, next) => {
 });
 
 // ---- Memories ----
+function sanitizePhotosArray(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => typeof item === 'string' && item.trim().length > 0)
+    .slice(0, 8);
+}
+
 router.post('/memories', async (req, res, next) => {
   try {
-    const { title, date, category, albumId, people, photo, story, unlockDate, favorite } = req.body || {};
+    const { title, date, category, albumId, people, photo, photos, story, unlockDate, favorite } = req.body || {};
     if (!title || !date || !story) {
       return res.status(400).json({ error: 'Title, date, and story are required.' });
     }
@@ -121,6 +133,7 @@ router.post('/memories', async (req, res, next) => {
       albumId: albumId || '',
       people: Array.isArray(people) ? people : [],
       photo: photo || '',
+      photos: sanitizePhotosArray(photos),
       story,
       unlockDate: cleanUnlockDate,
       favorite: Boolean(favorite)
@@ -146,7 +159,7 @@ router.put('/memories/:id', async (req, res, next) => {
       });
     }
 
-    const { title, date, category, albumId, people, photo, story, unlockDate, favorite } = req.body || {};
+    const { title, date, category, albumId, people, photo, photos, story, unlockDate, favorite } = req.body || {};
     const cleanUnlockDate = String(unlockDate || '').trim();
     if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
       return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
@@ -162,6 +175,7 @@ router.put('/memories/:id', async (req, res, next) => {
           albumId: albumId || '',
           people: Array.isArray(people) ? people : [],
           photo: photo || '',
+          photos: Array.isArray(photos) ? sanitizePhotosArray(photos) : existing.photos,
           story,
           unlockDate: cleanUnlockDate,
           favorite: typeof favorite === 'boolean' ? favorite : existing.favorite

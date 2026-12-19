@@ -18,7 +18,7 @@ try {
   process.exit(1);
 }
 
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '12mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {

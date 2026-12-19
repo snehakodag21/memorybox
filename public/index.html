@@ -507,9 +507,15 @@
           </label>
         </div>
 
-        <label class="field-label">A note about this moment *
+        <div class="field-label">A note about this moment *
           <textarea id="memoryStory" rows="3" class="field-input" required placeholder="What would you like to remember?"></textarea>
-        </label>
+          <div class="note-photos-bar">
+            <button type="button" class="pill-outline-btn" id="notePhotosTrigger">📷 Add photos to this note</button>
+            <span class="note-photos-hint" id="notePhotosCountHint">Up to 8 photos (sealed with Time Capsule if locked)</span>
+            <input type="file" id="notePhotosFiles" accept="image/*" multiple class="hidden" />
+          </div>
+          <div class="note-photos-grid hidden" id="notePhotosPreviewGrid"></div>
+        </div>
       </div>
 
       <div class="modal-actions-row">

@@ -28,6 +28,7 @@ let activeView = 'dashboard';
 let activeAlbumId = null;
 let homeFavoritesOnly = false;
 let memoriesFavoritesOnly = false;
+let pendingNotePhotos = [];
 
 // ---------- Helpers ----------
 
@@ -283,6 +284,8 @@ function renderBadges() {
 function renderMemoryCardHtml(mem, extraTag = '') {
   if (mem.isLocked) {
     const daysText = mem.daysUntilUnlock === 1 ? 'Unlocks tomorrow' : `Unlocks in ${mem.daysUntilUnlock} days`;
+    const sealedCount = Number(mem.totalPhotosCount || 0);
+    const sealedPhotoText = sealedCount > 0 ? ` · ${sealedCount} sealed ${sealedCount === 1 ? 'photo' : 'photos'}` : '';
     return `
       <article class="memory-card-ref capsule-sealed">
         <button type="button" class="memory-thumb-btn" data-view-memory="${mem.id}">
@@ -297,7 +300,7 @@ function renderMemoryCardHtml(mem, extraTag = '') {
           <div class="memory-card-top">
             <button type="button" class="memory-title-btn" data-view-memory="${mem.id}">
               <h4>${escapeHtml(mem.title)}</h4>
-              <p class="memory-date-sub">Opens ${formatReadableDate(mem.unlockDate)}</p>
+              <p class="memory-date-sub">Opens ${formatReadableDate(mem.unlockDate)}${escapeHtml(sealedPhotoText)}</p>
             </button>
           </div>
           <p class="memory-note-snippet">Locked on the server until ${formatReadableDate(mem.unlockDate)}.</p>
@@ -310,8 +313,9 @@ function renderMemoryCardHtml(mem, extraTag = '') {
     `;
   }
 
-  const thumbHtml = mem.photo
-    ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" loading="lazy" />`
+  const coverSrc = mem.photo || (Array.isArray(mem.photos) && mem.photos[0]) || '';
+  const thumbHtml = coverSrc
+    ? `<img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(mem.title)}" loading="lazy" />`
     : `<div class="memory-thumb-placeholder">✦ ${escapeHtml(mem.category || 'Memory')}</div>`;
 
   const favClass = mem.favorite ? 'active' : '';
@@ -852,11 +856,64 @@ function setModalPhotoPreview(src, fileName = '') {
   }
 }
 
+function compressImageAsDataUrl(file, maxDim = 1200) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve('');
+    if (!file.type.startsWith('image/')) {
+      return reject(new Error('Please select an image file (JPG, PNG, or WEBP).'));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(String(reader.result || ''));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderNotePhotosPreview() {
+  const grid = document.getElementById('notePhotosPreviewGrid');
+  const hint = document.getElementById('notePhotosCountHint');
+  if (pendingNotePhotos.length === 0) {
+    grid.innerHTML = '';
+    grid.classList.add('hidden');
+    hint.textContent = 'Up to 8 photos (sealed with Time Capsule if locked)';
+    return;
+  }
+  hint.textContent = `${pendingNotePhotos.length} / 8 photo(s) attached to this note`;
+  grid.classList.remove('hidden');
+  grid.innerHTML = pendingNotePhotos
+    .map(
+      (src, idx) => `
+      <div class="note-photo-item">
+        <img src="${escapeHtml(src)}" alt="Attached note photo ${idx + 1}" />
+        <button type="button" class="note-photo-remove" data-remove-note-photo="${idx}" aria-label="Remove photo">×</button>
+      </div>
+    `
+    )
+    .join('');
+}
+
 function openCreateMemoryModal(defaultCapsuleMode = false) {
   document.getElementById('memoryForm').reset();
   document.getElementById('memoryEditId').value = '';
   document.getElementById('memoryDate').value = getTodayParts().iso;
   setModalPhotoPreview('');
+  pendingNotePhotos = [];
+  renderNotePhotosPreview();
   if (defaultCapsuleMode) {
     const nextMonth = new Date();
     nextMonth.setDate(nextMonth.getDate() + 30);
@@ -888,6 +945,8 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryPhotoUrl').value = mem.photo && mem.photo.startsWith('http') ? mem.photo : '';
   document.getElementById('memoryPhotoFile').value = '';
   setModalPhotoPreview(mem.photo || '');
+  pendingNotePhotos = Array.isArray(mem.photos) ? [...mem.photos] : [];
+  renderNotePhotosPreview();
   document.getElementById('memoryStory').value = mem.story;
   document.getElementById('memoryModalTitle').textContent = 'Edit memory';
   openModal('memoryModal');
@@ -901,6 +960,8 @@ function openMemoryDetail(memoryId) {
   document.getElementById('detailTitle').textContent = mem.title;
 
   if (mem.isLocked) {
+    const sealedCount = Number(mem.totalPhotosCount || 0);
+    const sealedLabel = sealedCount > 0 ? `and ${sealedCount} attached photo(s) ` : '';
     document.getElementById('memoryDetailBody').innerHTML = `
       <div class="capsule-seal-cover" style="border-radius:18px; margin-bottom:16px;">
         <span style="font-size:28px;">🔒</span>
@@ -908,16 +969,29 @@ function openMemoryDetail(memoryId) {
         <span class="capsule-countdown-pill">Unlocks in ${mem.daysUntilUnlock} days (${formatReadableDate(mem.unlockDate)})</span>
       </div>
       <p style="font-size:13px; color:var(--muted);">
-        Your letter and photo are safely locked in MongoDB until <strong>${formatReadableDate(mem.unlockDate)}</strong>.
+        Your letter ${sealedLabel}is safely locked in MongoDB until <strong>${formatReadableDate(mem.unlockDate)}</strong>.
       </p>
     `;
     return openModal('memoryDetailModal');
   }
 
+  const notePhotos = Array.isArray(mem.photos) ? mem.photos : [];
+  const noteGalleryHtml = notePhotos.length > 0
+    ? `
+      <div class="detail-photos-section">
+        <p class="detail-photos-label">Photos attached to this moment (${notePhotos.length})</p>
+        <div class="detail-photos-grid">
+          ${notePhotos.map((src, i) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(mem.title)} photo ${i + 1}" />`).join('')}
+        </div>
+      </div>
+    `
+    : '';
+
   document.getElementById('memoryDetailBody').innerHTML = `
     ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" />` : ''}
     <p class="memory-date-sub" style="font-size:12px; margin-bottom:10px;">${formatReadableDate(mem.date)}</p>
     <p style="white-space:pre-line; font-size:14px; line-height:1.65; margin-bottom:16px;">${escapeHtml(mem.story)}</p>
+    ${noteGalleryHtml}
     <div style="display:flex; flex-wrap:wrap; gap:8px;">
       ${album ? `<span class="tag-chip">Album: ${escapeHtml(album.name)}</span>` : ''}
       ${(mem.people || []).map((p) => `<span class="tag-chip">👤 ${escapeHtml(p)}</span>`).join('')}
@@ -1127,6 +1201,30 @@ function setupEvents() {
     if (val) setModalPhotoPreview(val);
   });
 
+  // Multiple photos inside "A note about this moment *"
+  document.getElementById('notePhotosTrigger').addEventListener('click', () => {
+    document.getElementById('notePhotosFiles').click();
+  });
+  document.getElementById('notePhotosFiles').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const remainingSlots = 8 - pendingNotePhotos.length;
+    if (remainingSlots <= 0) {
+      e.target.value = '';
+      return showToast('Maximum 8 photos can be attached to one note.');
+    }
+    for (const file of files.slice(0, remainingSlots)) {
+      try {
+        const compressed = await compressImageAsDataUrl(file);
+        if (compressed) pendingNotePhotos.push(compressed);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+    e.target.value = '';
+    renderNotePhotosPreview();
+  });
+
   // Memory submit
   document.getElementById('memoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1138,7 +1236,7 @@ function setupEvents() {
     let photo = existing ? existing.photo : '';
     if (fileInput.files && fileInput.files[0]) {
       try {
-        photo = await readFileAsDataUrl(fileInput.files[0]);
+        photo = await compressImageAsDataUrl(fileInput.files[0]);
       } catch (err) {
         return showToast(err.message);
       }
@@ -1160,6 +1258,7 @@ function setupEvents() {
       people,
       unlockDate: document.getElementById('memoryUnlockDate').value,
       photo,
+      photos: pendingNotePhotos,
       story: document.getElementById('memoryStory').value.trim(),
       favorite: existing ? Boolean(existing.favorite) : false
     };
@@ -1319,6 +1418,14 @@ function setupEvents() {
 
   // Delegated card actions
   document.addEventListener('click', async (e) => {
+    const removeNotePhotoBtn = e.target.closest('[data-remove-note-photo]');
+    if (removeNotePhotoBtn) {
+      const idx = Number(removeNotePhotoBtn.dataset.removeNotePhoto);
+      pendingNotePhotos = pendingNotePhotos.filter((_, i) => i !== idx);
+      renderNotePhotosPreview();
+      return;
+    }
+
     const viewBtn = e.target.closest('[data-view-memory]');
     if (viewBtn) return openMemoryDetail(viewBtn.dataset.viewMemory);
 
