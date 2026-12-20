@@ -391,6 +391,8 @@ function renderMemoryCardHtml(mem, extraTag = '') {
     ? `<span class="capsule-unlocked-pill">🔓 Unlocked ${formatReadableDate(mem.unlockDate)}</span>`
     : '';
   const videoPill = mem.video ? `<span class="memory-video-pill">🎬 Video</span>` : '';
+  const songLabel = mem.songTitle || (mem.songUrl ? 'Soundtrack attached' : '');
+  const songPill = songLabel ? `<span class="memory-song-tag">🎵 ${escapeHtml(songLabel)}</span>` : '';
 
   return `
     <article class="memory-card-ref">
@@ -409,6 +411,7 @@ function renderMemoryCardHtml(mem, extraTag = '') {
           <button type="button" class="fav-heart-btn ${favClass}" data-fav-memory="${mem.id}" aria-label="Toggle favourite">${favIcon}</button>
         </div>
         <p class="memory-note-snippet">${escapeHtml(mem.story)}</p>
+        ${songPill}
         <div class="memory-card-footer">
           <button type="button" class="mini-link" data-edit-memory="${mem.id}">Edit</button>
           <button type="button" class="mini-link danger" data-delete-memory="${mem.id}">Delete</button>
@@ -697,7 +700,7 @@ function renderHome() {
       if (m.unlockDate) return false;
       if (homeFavoritesOnly && !m.favorite) return false;
       if (globalQuery) {
-        return `${m.title} ${m.category} ${m.story} ${(m.people || []).join(' ')}`.toLowerCase().includes(globalQuery);
+        return `${m.title} ${m.category} ${m.story} ${m.songTitle || ''} ${(m.people || []).join(' ')}`.toLowerCase().includes(globalQuery);
       }
       return true;
     })
@@ -765,7 +768,7 @@ function renderMemories() {
       if (person !== 'all' && !(m.people || []).includes(person)) return false;
       if (exactDate && m.date !== exactDate) return false;
       if (query) {
-        const haystack = [m.title, m.story, m.category, m.date, ...(m.people || [])]
+        const haystack = [m.title, m.story, m.category, m.date, m.songTitle || '', ...(m.people || [])]
           .join(' ')
           .toLowerCase();
         if (!haystack.includes(query)) return false;
@@ -1339,6 +1342,8 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryUnlockDate').value = mem.unlockDate || '';
   document.getElementById('memoryPhotoUrl').value = mem.photo && mem.photo.startsWith('http') ? mem.photo : '';
   document.getElementById('memoryPhotoFile').value = '';
+  document.getElementById('memorySongTitle').value = mem.songTitle || '';
+  document.getElementById('memorySongUrl').value = mem.songUrl || '';
   pendingCoverPhotoDataUrl = '';
   pendingMemoryVideoUrl = mem.video || '';
   setModalPhotoPreview(mem.photo || '');
@@ -1461,11 +1466,18 @@ function drawKeepsakeCanvas(mem) {
 
     ctx.fillStyle = '#7C6D63';
     ctx.font = '500 20px "DM Sans", sans-serif';
-    ctx.fillText(formatReadableDate(mem.date), W / 2, 795);
+    ctx.fillText(formatReadableDate(mem.date), W / 2, 790);
+
+    if (mem.songTitle) {
+      const cleanSong = mem.songTitle.length > 36 ? `${mem.songTitle.slice(0, 34)}…` : mem.songTitle;
+      ctx.fillStyle = '#664435';
+      ctx.font = '500 18px "DM Sans", sans-serif';
+      ctx.fillText(`♪ ${cleanSong}`, W / 2, 825);
+    }
 
     ctx.fillStyle = '#A08C7E';
     ctx.font = 'italic 21px Georgia, serif';
-    ctx.fillText('— MemoryBox —', W / 2, 855);
+    ctx.fillText('— MemoryBox —', W / 2, 868);
   };
 
   drawFrameAndText(null);
@@ -1500,6 +1512,7 @@ function openMemoryDetail(memoryId) {
     const sealedParts = [];
     if (sealedCount > 0) sealedParts.push(`${sealedCount} attached photo(s)`);
     if (mem.hasVideo) sealedParts.push('1 attached video');
+    if (mem.hasSong) sealedParts.push('1 soundtrack');
     const sealedLabel = sealedParts.length > 0 ? `and ${sealedParts.join(' & ')} ` : '';
     document.getElementById('memoryDetailBody').innerHTML = `
       <div class="capsule-seal-cover" style="border-radius:18px; margin-bottom:16px;">
@@ -1531,10 +1544,33 @@ function openMemoryDetail(memoryId) {
     ? `<video class="detail-video-player" src="${escapeHtml(mem.video)}" controls playsinline preload="metadata"></video>`
     : '';
 
+  let soundtrackHtml = '';
+  if (mem.songTitle || mem.songUrl) {
+    const safeUrl = mem.songUrl && /^https?:\/\//i.test(mem.songUrl) ? mem.songUrl : '';
+    const linkLabel = /spotify\.com/i.test(safeUrl)
+      ? 'Spotify ↗'
+      : /(youtube\.com|youtu\.be)/i.test(safeUrl)
+        ? 'YouTube ↗'
+        : 'Listen ↗';
+    soundtrackHtml = `
+      <div class="detail-soundtrack-card">
+        <div class="detail-soundtrack-meta">
+          <span class="detail-soundtrack-icon" aria-hidden="true">🎵</span>
+          <div style="min-width:0;">
+            <p class="detail-soundtrack-label">Memory Soundtrack</p>
+            <p class="detail-soundtrack-name">${escapeHtml(mem.songTitle || 'Saved track')}</p>
+          </div>
+        </div>
+        ${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="pill-outline-btn" style="flex-shrink:0;">${linkLabel}</a>` : ''}
+      </div>
+    `;
+  }
+
   document.getElementById('memoryDetailBody').innerHTML = `
     ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" style="cursor:zoom-in;" data-memory-photo-id="${mem.id}" data-photo-index="0" />` : ''}
     ${videoPlayerHtml}
     <p class="memory-date-sub" style="font-size:12px; margin-bottom:10px;">${formatReadableDate(mem.date)}</p>
+    ${soundtrackHtml}
     <p style="white-space:pre-line; font-size:14px; line-height:1.65; margin-bottom:16px;">${escapeHtml(mem.story)}</p>
     ${noteGalleryHtml}
     <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:8px;">
@@ -2102,6 +2138,8 @@ function setupEvents() {
       photo,
       photos: pendingNotePhotos,
       video: pendingMemoryVideoUrl,
+      songTitle: document.getElementById('memorySongTitle').value.trim(),
+      songUrl: document.getElementById('memorySongUrl').value.trim(),
       story: document.getElementById('memoryStory').value.trim(),
       favorite: existing ? Boolean(existing.favorite) : false
     };

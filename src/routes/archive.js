@@ -55,6 +55,7 @@ function formatMemory(doc) {
   const notePhotos = Array.isArray(obj.photos) ? obj.photos : [];
   const totalPhotosCount = (obj.photo ? 1 : 0) + notePhotos.length;
   const hasVideo = Boolean(obj.video);
+  const hasSong = Boolean(obj.songTitle || obj.songUrl);
 
   if (isLocked) {
     return {
@@ -62,7 +63,10 @@ function formatMemory(doc) {
       photo: '',
       photos: [],
       video: '',
+      songTitle: '',
+      songUrl: '',
       hasVideo,
+      hasSong,
       totalPhotosCount,
       isLocked: true,
       daysUntilUnlock: getDaysUntilDate(unlockDate, todayIso)
@@ -73,7 +77,10 @@ function formatMemory(doc) {
     ...obj,
     photos: notePhotos,
     video: obj.video || '',
+    songTitle: obj.songTitle || '',
+    songUrl: obj.songUrl || '',
     hasVideo,
+    hasSong,
     totalPhotosCount,
     isLocked: false,
     daysUntilUnlock: 0
@@ -170,18 +177,26 @@ function sanitizePhotosArray(raw) {
     .slice(0, 8);
 }
 
-function sanitizeVideoUrl(raw) {
+function sanitizeHttpUrl(raw, maxLen, errorMessage) {
   const str = typeof raw === 'string' ? raw.trim() : '';
   if (!str) return '';
   if (!/^https?:\/\//i.test(str)) {
-    throw new Error('Video must be uploaded via Cloudinary (HTTPS URL required).');
+    throw new Error(errorMessage);
   }
-  return str.slice(0, 1000);
+  return str.slice(0, maxLen);
+}
+
+function sanitizeVideoUrl(raw) {
+  return sanitizeHttpUrl(raw, 1000, 'Video must be uploaded via Cloudinary (HTTPS URL required).');
+}
+
+function sanitizeSongUrl(raw) {
+  return sanitizeHttpUrl(raw, 500, 'Song link must start with http:// or https://.');
 }
 
 router.post('/memories', async (req, res, next) => {
   try {
-    const { title, date, category, albumId, people, photo, photos, video, story, unlockDate, favorite } = req.body || {};
+    const { title, date, category, albumId, people, photo, photos, video, songTitle, songUrl, story, unlockDate, favorite } = req.body || {};
     if (!title || !date || !story) {
       return res.status(400).json({ error: 'Title, date, and story are required.' });
     }
@@ -190,8 +205,10 @@ router.post('/memories', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
     }
     let cleanVideo = '';
+    let cleanSongUrl = '';
     try {
       cleanVideo = sanitizeVideoUrl(video);
+      cleanSongUrl = sanitizeSongUrl(songUrl);
     } catch (e) {
       return res.status(400).json({ error: e.message });
     }
@@ -205,6 +222,8 @@ router.post('/memories', async (req, res, next) => {
       photo: photo || '',
       photos: sanitizePhotosArray(photos),
       video: cleanVideo,
+      songTitle: String(songTitle || '').trim().slice(0, 140),
+      songUrl: cleanSongUrl,
       story,
       unlockDate: cleanUnlockDate,
       favorite: Boolean(favorite)
@@ -230,18 +249,18 @@ router.put('/memories/:id', async (req, res, next) => {
       });
     }
 
-    const { title, date, category, albumId, people, photo, photos, video, story, unlockDate, favorite } = req.body || {};
+    const { title, date, category, albumId, people, photo, photos, video, songTitle, songUrl, story, unlockDate, favorite } = req.body || {};
     const cleanUnlockDate = String(unlockDate || '').trim();
     if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
       return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
     }
     let cleanVideo = existing.video || '';
-    if (typeof video === 'string') {
-      try {
-        cleanVideo = sanitizeVideoUrl(video);
-      } catch (e) {
-        return res.status(400).json({ error: e.message });
-      }
+    let cleanSongUrl = existing.songUrl || '';
+    try {
+      if (typeof video === 'string') cleanVideo = sanitizeVideoUrl(video);
+      if (typeof songUrl === 'string') cleanSongUrl = sanitizeSongUrl(songUrl);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
     }
 
     const updated = await Memory.findOneAndUpdate(
@@ -256,6 +275,8 @@ router.put('/memories/:id', async (req, res, next) => {
           photo: photo || '',
           photos: Array.isArray(photos) ? sanitizePhotosArray(photos) : existing.photos,
           video: cleanVideo,
+          songTitle: typeof songTitle === 'string' ? songTitle.trim().slice(0, 140) : existing.songTitle,
+          songUrl: cleanSongUrl,
           story,
           unlockDate: cleanUnlockDate,
           favorite: typeof favorite === 'boolean' ? favorite : existing.favorite

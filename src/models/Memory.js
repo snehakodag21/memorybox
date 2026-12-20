@@ -11,6 +11,8 @@ const memorySchema = new mongoose.Schema(
     photo: { type: String, default: '' },
     photos: { type: [String], default: [] },
     video: { type: String, default: '' },
+    songTitle: { type: String, default: '', trim: true, maxlength: 140 },
+    songUrl: { type: String, default: '', trim: true, maxlength: 500 },
     story: { type: String, required: true, trim: true, maxlength: 4000 },
     unlockDate: { type: String, default: '', match: /^(|\d{4}-\d{2}-\d{2})$/ },
     favorite: { type: Boolean, default: false }
