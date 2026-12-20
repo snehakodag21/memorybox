@@ -152,6 +152,13 @@ function showAppForUser(user) {
   document.getElementById('authGate').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
   showAuthError('');
+
+  const hashView = window.location.hash.replace(/^#/, '');
+  const initialView = VIEW_TITLES[hashView] ? hashView : 'dashboard';
+  if (!history.state || !history.state.view) {
+    history.replaceState({ view: initialView }, '', `#${initialView}`);
+  }
+  switchView(initialView, { pushHistory: false });
 }
 
 async function loadArchiveFromServer() {
@@ -214,25 +221,44 @@ function formatCountdown(days) {
 
 // ---------- Navigation & Modals ----------
 
-function switchView(viewName) {
-  activeView = viewName;
+function switchView(viewName, { pushHistory = true } = {}) {
+  const targetView = VIEW_TITLES[viewName] ? viewName : 'dashboard';
+  const changed = targetView !== activeView;
+  activeView = targetView;
+
+  if (pushHistory && (changed || window.location.hash !== `#${targetView}`)) {
+    history.pushState({ view: targetView }, '', `#${targetView}`);
+  }
+
   document.querySelectorAll('.nav-link[data-view]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.view === viewName);
+    btn.classList.toggle('active', btn.dataset.view === targetView);
   });
   document.querySelectorAll('.view').forEach((sec) => {
-    sec.classList.toggle('active', sec.id === `view-${viewName}`);
+    sec.classList.toggle('active', sec.id === `view-${targetView}`);
   });
-  document.getElementById('pageTitle').textContent = VIEW_TITLES[viewName] || 'MemoryBox';
+  document.getElementById('pageTitle').textContent = VIEW_TITLES[targetView] || 'MemoryBox';
   closeMobileSidebar();
   renderAll();
+  if (changed) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 }
 
 function openModal(modalId) {
-  document.getElementById(modalId).classList.remove('hidden');
+  const el = document.getElementById(modalId);
+  if (!el) return;
+  el.classList.remove('hidden');
+  if (currentUser && history.state?.modal !== modalId) {
+    history.pushState({ view: activeView, modal: modalId }, '', `#${activeView}`);
+  }
 }
 
 function closeModal(modalId) {
-  document.getElementById(modalId).classList.add('hidden');
+  const el = document.getElementById(modalId);
+  if (el) el.classList.add('hidden');
+  if (currentUser && history.state?.modal === modalId) {
+    history.back();
+  }
 }
 
 function closeMobileSidebar() {
@@ -1321,8 +1347,20 @@ function setupEvents() {
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('mousedown', (e) => {
-      if (e.target === backdrop) backdrop.classList.add('hidden');
+      if (e.target === backdrop) closeModal(backdrop.id);
     });
+  });
+
+  // Support browser / phone Back & Forward buttons cleanly
+  window.addEventListener('popstate', (e) => {
+    document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((el) => {
+      el.classList.add('hidden');
+    });
+    if (!currentUser) return;
+    const nextView = (e.state && e.state.view) || window.location.hash.replace(/^#/, '') || 'dashboard';
+    if (nextView !== activeView) {
+      switchView(nextView, { pushHistory: false });
+    }
   });
 
   // Settings toggles
