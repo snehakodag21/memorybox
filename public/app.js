@@ -201,7 +201,7 @@ function getOnThisDayMemories() {
   const targetMmDd = `-${pad2(today.month)}-${pad2(today.day)}`;
   return state.memories
     .filter((mem) => {
-      if (mem.isLocked) return false;
+      if (mem.unlockDate || mem.isLocked) return false;
       if (!mem.date || !mem.date.endsWith(targetMmDd)) return false;
       const memYear = Number(mem.date.slice(0, 4));
       return memYear < today.year;
@@ -536,7 +536,7 @@ function renderAlbumCollageHtml(album, extraClass = '') {
 function renderHome() {
   // 1. Memory of the Day / Featured Spotlight Card
   const otd = getOnThisDayMemories();
-  const unlockedMemories = state.memories.filter((m) => !m.isLocked);
+  const unlockedMemories = state.memories.filter((m) => !m.unlockDate && !m.isLocked);
   const spotlight = otd[0] || unlockedMemories[0];
   const spotlightBox = document.getElementById('featuredSpotlightCard');
 
@@ -687,10 +687,11 @@ function renderHome() {
       .join('');
   }
 
-  // 5. Recent Memories (top 4, with optional favorites filter)
+  // 5. Recent Memories (top 4 regular memories, excluding Time Capsules)
   const globalQuery = document.getElementById('globalSearchInput').value.trim().toLowerCase();
   const homeList = state.memories
     .filter((m) => {
+      if (m.unlockDate) return false;
       if (homeFavoritesOnly && !m.favorite) return false;
       if (globalQuery) {
         return `${m.title} ${m.category} ${m.story} ${(m.people || []).join(' ')}`.toLowerCase().includes(globalQuery);
@@ -711,7 +712,9 @@ function renderMemoryFilterOptions() {
   const personSelect = document.getElementById('memoryPersonFilter');
   const currentPerson = personSelect.value;
   const peopleSet = new Set();
-  state.memories.forEach((m) => (m.people || []).forEach((p) => peopleSet.add(p)));
+  state.memories
+    .filter((m) => !m.unlockDate)
+    .forEach((m) => (m.people || []).forEach((p) => peopleSet.add(p)));
 
   personSelect.innerHTML =
     `<option value="all">Everyone</option>` +
@@ -752,6 +755,7 @@ function renderMemories() {
 
   const filtered = state.memories
     .filter((m) => {
+      if (m.unlockDate) return false;
       if (activeAlbumId && m.albumId !== activeAlbumId) return false;
       if (memoriesFavoritesOnly && !m.favorite) return false;
       if (cat !== 'all' && m.category !== cat) return false;
@@ -835,15 +839,16 @@ function renderAlbums() {
 function renderTimeline() {
   const container = document.getElementById('timelineContainer');
   const pills = document.getElementById('yearJumpPills');
+  const regularMemories = state.memories.filter((m) => !m.unlockDate);
 
-  if (state.memories.length === 0) {
+  if (regularMemories.length === 0) {
     pills.innerHTML = '';
     container.innerHTML = `<div class="empty-state">Save memories to build your yearly life timeline.</div>`;
     return;
   }
 
   const byYear = new Map();
-  [...state.memories]
+  [...regularMemories]
     .sort((a, b) => b.date.localeCompare(a.date))
     .forEach((m) => {
       const year = (m.date || 'Unknown').slice(0, 4);
