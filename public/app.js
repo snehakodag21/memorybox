@@ -1065,11 +1065,12 @@ function renderDocuments() {
 
 // ---------- Form & Upload Helpers ----------
 
-function readFileAsDataUrl(file, maxBytes = 1500000) {
+function readFileAsDataUrl(file, maxBytes = 4000000) {
   return new Promise((resolve, reject) => {
     if (!file) return resolve('');
     if (file.size > maxBytes) {
-      return reject(new Error('File is larger than 1.5 MB. Please choose a smaller file.'));
+      const mb = (maxBytes / 1000000).toFixed(1).replace(/\.0$/, '');
+      return reject(new Error(`File is larger than ${mb} MB. Please choose a smaller file.`));
     }
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
@@ -1077,6 +1078,8 @@ function readFileAsDataUrl(file, maxBytes = 1500000) {
     reader.readAsDataURL(file);
   });
 }
+
+let pendingCoverPhotoDataUrl = '';
 
 function setModalPhotoPreview(src, fileName = '') {
   const preview = document.getElementById('memoryPhotoPreview');
@@ -1100,31 +1103,33 @@ function setModalPhotoPreview(src, fileName = '') {
   }
 }
 
-function compressImageAsDataUrl(file, maxDim = 1200) {
+function compressImageAsDataUrl(file, maxDim = 1400) {
   return new Promise((resolve, reject) => {
     if (!file) return resolve('');
     if (!file.type.startsWith('image/')) {
       return reject(new Error('Please select an image file (JPG, PNG, or WEBP).'));
     }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => resolve(String(reader.result || ''));
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.src = String(reader.result || '');
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      readFileAsDataUrl(file, 2500000)
+        .then(resolve)
+        .catch(() => reject(new Error('Could not process this image format. Try JPG, PNG, or WEBP.')));
+    };
+    img.src = objectUrl;
   });
 }
 
@@ -1220,6 +1225,7 @@ function openCreateMemoryModal(defaultCapsuleMode = false) {
   document.getElementById('memoryForm').reset();
   document.getElementById('memoryEditId').value = '';
   document.getElementById('memoryDate').value = getTodayParts().iso;
+  pendingCoverPhotoDataUrl = '';
   setModalPhotoPreview('');
   pendingNotePhotos = [];
   renderNotePhotosPreview();
@@ -1253,6 +1259,7 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryUnlockDate').value = mem.unlockDate || '';
   document.getElementById('memoryPhotoUrl').value = mem.photo && mem.photo.startsWith('http') ? mem.photo : '';
   document.getElementById('memoryPhotoFile').value = '';
+  pendingCoverPhotoDataUrl = '';
   setModalPhotoPreview(mem.photo || '');
   pendingNotePhotos = Array.isArray(mem.photos) ? [...mem.photos] : [];
   renderNotePhotosPreview();
@@ -1871,16 +1878,21 @@ function setupEvents() {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const dataUrl = await compressImageAsDataUrl(file);
+      pendingCoverPhotoDataUrl = dataUrl;
       setModalPhotoPreview(dataUrl, file.name);
     } catch (err) {
+      pendingCoverPhotoDataUrl = '';
       showToast(err.message);
       e.target.value = '';
     }
   });
   document.getElementById('memoryPhotoUrl').addEventListener('input', (e) => {
     const val = e.target.value.trim();
-    if (val) setModalPhotoPreview(val);
+    if (val) {
+      pendingCoverPhotoDataUrl = '';
+      setModalPhotoPreview(val);
+    }
   });
 
   // Multiple photos inside "A note about this moment *"
@@ -1910,7 +1922,9 @@ function setupEvents() {
     const urlInput = document.getElementById('memoryPhotoUrl').value.trim();
 
     let photo = existing ? existing.photo : '';
-    if (fileInput.files && fileInput.files[0]) {
+    if (pendingCoverPhotoDataUrl) {
+      photo = pendingCoverPhotoDataUrl;
+    } else if (fileInput.files && fileInput.files[0]) {
       try {
         photo = await compressImageAsDataUrl(fileInput.files[0]);
       } catch (err) {
@@ -2036,9 +2050,12 @@ function setupEvents() {
     let fileData = '';
     let fileName = '';
     if (fileInput.files && fileInput.files[0]) {
+      const selectedFile = fileInput.files[0];
       try {
-        fileData = await readFileAsDataUrl(fileInput.files[0]);
-        fileName = fileInput.files[0].name;
+        fileData = selectedFile.type.startsWith('image/')
+          ? await compressImageAsDataUrl(selectedFile)
+          : await readFileAsDataUrl(selectedFile, 4000000);
+        fileName = selectedFile.name;
       } catch (err) {
         return showToast(err.message);
       }

@@ -18,7 +18,7 @@ try {
   process.exit(1);
 }
 
-app.use(express.json({ limit: '12mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -42,7 +42,7 @@ app.get('/', (_req, res) => {
 app.use((err, _req, res, _next) => {
   console.error('Server error:', err.message);
   if (err.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Uploaded file is too large (max ~3 MB).' });
+    return res.status(413).json({ error: 'Uploaded content is too large. Try fewer or smaller files.' });
   }
   res.status(500).json({ error: 'Something went wrong on the server.' });
 });
