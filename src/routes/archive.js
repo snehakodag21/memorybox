@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const Album = require('../models/Album');
@@ -53,12 +54,15 @@ function formatMemory(doc) {
   const isLocked = Boolean(unlockDate && unlockDate > todayIso);
   const notePhotos = Array.isArray(obj.photos) ? obj.photos : [];
   const totalPhotosCount = (obj.photo ? 1 : 0) + notePhotos.length;
+  const hasVideo = Boolean(obj.video);
 
   if (isLocked) {
     return {
       ...obj,
       photo: '',
       photos: [],
+      video: '',
+      hasVideo,
       totalPhotosCount,
       isLocked: true,
       daysUntilUnlock: getDaysUntilDate(unlockDate, todayIso)
@@ -68,6 +72,8 @@ function formatMemory(doc) {
   return {
     ...obj,
     photos: notePhotos,
+    video: obj.video || '',
+    hasVideo,
     totalPhotosCount,
     isLocked: false,
     daysUntilUnlock: 0
@@ -115,6 +121,47 @@ router.post('/archive/seed', async (req, res, next) => {
   }
 });
 
+// ---- Cloudinary Signed Upload (for short video clips) ----
+function getCloudinaryConfig() {
+  const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiKey = String(process.env.CLOUDINARY_API_KEY || '').trim();
+  const apiSecret = String(process.env.CLOUDINARY_API_SECRET || '').trim();
+  return {
+    configured: Boolean(cloudName && apiKey && apiSecret),
+    cloudName,
+    apiKey,
+    apiSecret
+  };
+}
+
+router.post('/media/signature', (req, res) => {
+  const cfg = getCloudinaryConfig();
+  if (!cfg.configured) {
+    return res.status(503).json({
+      configured: false,
+      error: 'Cloudinary is not configured yet. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in .env / Render.'
+    });
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = `memorybox/${req.user.id}`;
+  // Parameters sorted alphabetically by key, signed with SHA-1 + API secret
+  const paramsToSign = `folder=${folder}&timestamp=${timestamp}`;
+  const signature = crypto
+    .createHash('sha1')
+    .update(`${paramsToSign}${cfg.apiSecret}`)
+    .digest('hex');
+
+  res.json({
+    configured: true,
+    cloudName: cfg.cloudName,
+    apiKey: cfg.apiKey,
+    timestamp,
+    folder,
+    signature
+  });
+});
+
 // ---- Memories ----
 function sanitizePhotosArray(raw) {
   if (!Array.isArray(raw)) return [];
@@ -123,15 +170,30 @@ function sanitizePhotosArray(raw) {
     .slice(0, 8);
 }
 
+function sanitizeVideoUrl(raw) {
+  const str = typeof raw === 'string' ? raw.trim() : '';
+  if (!str) return '';
+  if (!/^https?:\/\//i.test(str)) {
+    throw new Error('Video must be uploaded via Cloudinary (HTTPS URL required).');
+  }
+  return str.slice(0, 1000);
+}
+
 router.post('/memories', async (req, res, next) => {
   try {
-    const { title, date, category, albumId, people, photo, photos, story, unlockDate, favorite } = req.body || {};
+    const { title, date, category, albumId, people, photo, photos, video, story, unlockDate, favorite } = req.body || {};
     if (!title || !date || !story) {
       return res.status(400).json({ error: 'Title, date, and story are required.' });
     }
     const cleanUnlockDate = String(unlockDate || '').trim();
     if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
       return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
+    }
+    let cleanVideo = '';
+    try {
+      cleanVideo = sanitizeVideoUrl(video);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
     }
     const created = await Memory.create({
       userId: req.user.id,
@@ -142,6 +204,7 @@ router.post('/memories', async (req, res, next) => {
       people: Array.isArray(people) ? people : [],
       photo: photo || '',
       photos: sanitizePhotosArray(photos),
+      video: cleanVideo,
       story,
       unlockDate: cleanUnlockDate,
       favorite: Boolean(favorite)
@@ -167,10 +230,18 @@ router.put('/memories/:id', async (req, res, next) => {
       });
     }
 
-    const { title, date, category, albumId, people, photo, photos, story, unlockDate, favorite } = req.body || {};
+    const { title, date, category, albumId, people, photo, photos, video, story, unlockDate, favorite } = req.body || {};
     const cleanUnlockDate = String(unlockDate || '').trim();
     if (cleanUnlockDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanUnlockDate)) {
       return res.status(400).json({ error: 'Invalid Time Capsule unlock date format.' });
+    }
+    let cleanVideo = existing.video || '';
+    if (typeof video === 'string') {
+      try {
+        cleanVideo = sanitizeVideoUrl(video);
+      } catch (e) {
+        return res.status(400).json({ error: e.message });
+      }
     }
 
     const updated = await Memory.findOneAndUpdate(
@@ -184,6 +255,7 @@ router.put('/memories/:id', async (req, res, next) => {
           people: Array.isArray(people) ? people : [],
           photo: photo || '',
           photos: Array.isArray(photos) ? sanitizePhotosArray(photos) : existing.photos,
+          video: cleanVideo,
           story,
           unlockDate: cleanUnlockDate,
           favorite: typeof favorite === 'boolean' ? favorite : existing.favorite
@@ -266,9 +338,15 @@ async function ensureJournalUnlocked(req, res) {
 router.post('/diary', async (req, res, next) => {
   try {
     if (!(await ensureJournalUnlocked(req, res))) return;
-    const { date, mood, title, content, photos } = req.body || {};
+    const { date, mood, title, content, photos, video } = req.body || {};
     if (!date || !title || !content) {
       return res.status(400).json({ error: 'Date, title, and content are required.' });
+    }
+    let cleanVideo = '';
+    try {
+      cleanVideo = sanitizeVideoUrl(video);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
     }
     const created = await DiaryEntry.create({
       userId: req.user.id,
@@ -276,7 +354,8 @@ router.post('/diary', async (req, res, next) => {
       mood: mood || 'Grateful',
       title,
       content,
-      photos: sanitizePhotosArray(photos)
+      photos: sanitizePhotosArray(photos),
+      video: cleanVideo
     });
     res.status(201).json({ entry: formatDoc(created) });
   } catch (err) {

@@ -617,6 +617,15 @@
             <input type="file" id="notePhotosFiles" accept="image/*" multiple class="hidden" />
           </div>
           <div class="note-photos-grid hidden" id="notePhotosPreviewGrid"></div>
+          <div class="note-photos-bar">
+            <button type="button" class="pill-outline-btn" id="memoryVideoTrigger">🎬 Add short video clip</button>
+            <span class="note-photos-hint" id="memoryVideoStatus">Optional short clip (MP4 / WebM / MOV, max 60 MB)</span>
+            <input type="file" id="memoryVideoFile" accept="video/*" class="hidden" />
+          </div>
+          <div class="video-preview-box hidden" id="memoryVideoPreviewBox">
+            <video id="memoryVideoPreview" controls playsinline preload="metadata"></video>
+            <button type="button" class="mini-link danger" id="removeMemoryVideoBtn">× Remove video</button>
+          </div>
         </div>
       </div>
 
@@ -711,6 +720,15 @@
             <input type="file" id="diaryPhotosFiles" accept="image/*" multiple class="hidden" />
           </div>
           <div class="note-photos-grid hidden" id="diaryPhotosPreviewGrid"></div>
+          <div class="note-photos-bar">
+            <button type="button" class="pill-outline-btn" id="diaryVideoTrigger">🎬 Add short video clip</button>
+            <span class="note-photos-hint" id="diaryVideoStatus">Optional short clip (MP4 / WebM / MOV, max 60 MB)</span>
+            <input type="file" id="diaryVideoFile" accept="video/*" class="hidden" />
+          </div>
+          <div class="video-preview-box hidden" id="diaryVideoPreviewBox">
+            <video id="diaryVideoPreview" controls playsinline preload="metadata"></video>
+            <button type="button" class="mini-link danger" id="removeDiaryVideoBtn">× Remove video</button>
+          </div>
         </div>
       </div>
       <div class="modal-actions-row">

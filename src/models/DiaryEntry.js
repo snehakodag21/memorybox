@@ -7,7 +7,8 @@ const diaryEntrySchema = new mongoose.Schema(
     mood: { type: String, default: 'Grateful', trim: true },
     title: { type: String, required: true, trim: true, maxlength: 140 },
     content: { type: String, required: true, trim: true, maxlength: 8000 },
-    photos: { type: [String], default: [] }
+    photos: { type: [String], default: [] },
+    video: { type: String, default: '' }
   },
   { timestamps: true }
 );

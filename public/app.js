@@ -352,6 +352,7 @@ function renderMemoryCardHtml(mem, extraTag = '') {
     const daysText = mem.daysUntilUnlock === 1 ? 'Unlocks tomorrow' : `Unlocks in ${mem.daysUntilUnlock} days`;
     const sealedCount = Number(mem.totalPhotosCount || 0);
     const sealedPhotoText = sealedCount > 0 ? ` · ${sealedCount} sealed ${sealedCount === 1 ? 'photo' : 'photos'}` : '';
+    const sealedVideoText = mem.hasVideo ? ' · 1 sealed video' : '';
     return `
       <article class="memory-card-ref capsule-sealed">
         <button type="button" class="memory-thumb-btn" data-view-memory="${mem.id}">
@@ -366,7 +367,7 @@ function renderMemoryCardHtml(mem, extraTag = '') {
           <div class="memory-card-top">
             <button type="button" class="memory-title-btn" data-view-memory="${mem.id}">
               <h4>${escapeHtml(mem.title)}</h4>
-              <p class="memory-date-sub">Opens ${formatReadableDate(mem.unlockDate)}${escapeHtml(sealedPhotoText)}</p>
+              <p class="memory-date-sub">Opens ${formatReadableDate(mem.unlockDate)}${escapeHtml(sealedPhotoText)}${escapeHtml(sealedVideoText)}</p>
             </button>
           </div>
           <p class="memory-note-snippet">Locked on the server until ${formatReadableDate(mem.unlockDate)}.</p>
@@ -382,19 +383,21 @@ function renderMemoryCardHtml(mem, extraTag = '') {
   const coverSrc = mem.photo || (Array.isArray(mem.photos) && mem.photos[0]) || '';
   const thumbHtml = coverSrc
     ? `<img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(mem.title)}" loading="lazy" />`
-    : `<div class="memory-thumb-placeholder">✦ ${escapeHtml(mem.category || 'Memory')}</div>`;
+    : `<div class="memory-thumb-placeholder">${mem.video ? '🎬 Video Memory' : `✦ ${escapeHtml(mem.category || 'Memory')}`}</div>`;
 
   const favClass = mem.favorite ? 'active' : '';
   const favIcon = mem.favorite ? '♥' : '♡';
   const unlockedBadge = mem.unlockDate
     ? `<span class="capsule-unlocked-pill">🔓 Unlocked ${formatReadableDate(mem.unlockDate)}</span>`
     : '';
+  const videoPill = mem.video ? `<span class="memory-video-pill">🎬 Video</span>` : '';
 
   return `
     <article class="memory-card-ref">
       <button type="button" class="memory-thumb-btn" data-view-memory="${mem.id}">
         ${thumbHtml}
         <span class="memory-cat-pill">${escapeHtml(extraTag || mem.category || 'Little moments')}</span>
+        ${videoPill}
       </button>
       <div class="memory-card-body">
         ${unlockedBadge}
@@ -983,6 +986,9 @@ function renderDiary() {
       const photosHtml = photos.length > 0
         ? `<div class="diary-photos-grid">${photos.map((src, i) => `<img src="${escapeHtml(src)}" alt="Journal photo ${i + 1}" loading="lazy" data-diary-photo-entry="${d.id}" data-photo-index="${i}" />`).join('')}</div>`
         : '';
+      const videoHtml = d.video
+        ? `<video class="diary-video-player" src="${escapeHtml(d.video)}" controls playsinline preload="metadata"></video>`
+        : '';
       return `
       <article class="diary-card private-sensitive">
         <div class="diary-head">
@@ -994,6 +1000,7 @@ function renderDiary() {
         </div>
         <h3 class="diary-title">${escapeHtml(d.title)}</h3>
         <p class="diary-text">${escapeHtml(d.content)}</p>
+        ${videoHtml}
         ${photosHtml}
       </article>
     `;
@@ -1080,6 +1087,77 @@ function readFileAsDataUrl(file, maxBytes = 4000000) {
 }
 
 let pendingCoverPhotoDataUrl = '';
+let pendingMemoryVideoUrl = '';
+let pendingDiaryVideoUrl = '';
+let activeVideoUploads = 0;
+
+function setVideoPreview(prefix, videoUrl, statusText = '') {
+  const box = document.getElementById(`${prefix}VideoPreviewBox`);
+  const videoEl = document.getElementById(`${prefix}VideoPreview`);
+  const statusEl = document.getElementById(`${prefix}VideoStatus`);
+  const defaultHint = 'Optional short clip (MP4 / WebM / MOV, max 60 MB)';
+
+  if (videoUrl) {
+    videoEl.src = videoUrl;
+    box.classList.remove('hidden');
+    statusEl.textContent = statusText || 'Video clip ready to save';
+  } else {
+    videoEl.pause();
+    videoEl.removeAttribute('src');
+    videoEl.load();
+    box.classList.add('hidden');
+    statusEl.textContent = statusText || defaultHint;
+  }
+}
+
+async function uploadVideoToCloudinary(file, statusEl) {
+  if (!file) return '';
+  if (!file.type.startsWith('video/')) {
+    throw new Error('Please choose a video file (MP4, WebM, or MOV).');
+  }
+  const maxBytes = 60 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error('Video clip is larger than 60 MB. Please trim it to a shorter clip.');
+  }
+
+  statusEl.textContent = 'Preparing upload...';
+  const sig = await apiRequest('/api/media/signature', { method: 'POST' });
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('api_key', sig.apiKey);
+  formData.append('timestamp', String(sig.timestamp));
+  formData.append('folder', sig.folder);
+  formData.append('signature', sig.signature);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/video/upload`);
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) {
+        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+        statusEl.textContent = `Uploading video... ${pct}%`;
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const data = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
+          resolve(data.secure_url);
+        } else {
+          reject(new Error((data.error && data.error.message) || 'Video upload failed on Cloudinary.'));
+        }
+      } catch {
+        reject(new Error('Unexpected response from Cloudinary.'));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error while uploading video.'));
+    xhr.send(formData);
+  });
+}
 
 function setModalPhotoPreview(src, fileName = '') {
   const preview = document.getElementById('memoryPhotoPreview');
@@ -1226,7 +1304,9 @@ function openCreateMemoryModal(defaultCapsuleMode = false) {
   document.getElementById('memoryEditId').value = '';
   document.getElementById('memoryDate').value = getTodayParts().iso;
   pendingCoverPhotoDataUrl = '';
+  pendingMemoryVideoUrl = '';
   setModalPhotoPreview('');
+  setVideoPreview('memory', '');
   pendingNotePhotos = [];
   renderNotePhotosPreview();
   if (defaultCapsuleMode) {
@@ -1260,7 +1340,9 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryPhotoUrl').value = mem.photo && mem.photo.startsWith('http') ? mem.photo : '';
   document.getElementById('memoryPhotoFile').value = '';
   pendingCoverPhotoDataUrl = '';
+  pendingMemoryVideoUrl = mem.video || '';
   setModalPhotoPreview(mem.photo || '');
+  setVideoPreview('memory', pendingMemoryVideoUrl);
   pendingNotePhotos = Array.isArray(mem.photos) ? [...mem.photos] : [];
   renderNotePhotosPreview();
   document.getElementById('memoryStory').value = mem.story;
@@ -1415,7 +1497,10 @@ function openMemoryDetail(memoryId) {
 
   if (mem.isLocked) {
     const sealedCount = Number(mem.totalPhotosCount || 0);
-    const sealedLabel = sealedCount > 0 ? `and ${sealedCount} attached photo(s) ` : '';
+    const sealedParts = [];
+    if (sealedCount > 0) sealedParts.push(`${sealedCount} attached photo(s)`);
+    if (mem.hasVideo) sealedParts.push('1 attached video');
+    const sealedLabel = sealedParts.length > 0 ? `and ${sealedParts.join(' & ')} ` : '';
     document.getElementById('memoryDetailBody').innerHTML = `
       <div class="capsule-seal-cover" style="border-radius:18px; margin-bottom:16px;">
         <span style="font-size:28px;">🔒</span>
@@ -1442,8 +1527,13 @@ function openMemoryDetail(memoryId) {
     `
     : '';
 
+  const videoPlayerHtml = mem.video
+    ? `<video class="detail-video-player" src="${escapeHtml(mem.video)}" controls playsinline preload="metadata"></video>`
+    : '';
+
   document.getElementById('memoryDetailBody').innerHTML = `
     ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" style="cursor:zoom-in;" data-memory-photo-id="${mem.id}" data-photo-index="0" />` : ''}
+    ${videoPlayerHtml}
     <p class="memory-date-sub" style="font-size:12px; margin-bottom:10px;">${formatReadableDate(mem.date)}</p>
     <p style="white-space:pre-line; font-size:14px; line-height:1.65; margin-bottom:16px;">${escapeHtml(mem.story)}</p>
     ${noteGalleryHtml}
@@ -1702,7 +1792,9 @@ function setupEvents() {
     document.getElementById('diaryForm').reset();
     document.getElementById('diaryDate').value = getTodayParts().iso;
     pendingDiaryPhotos = [];
+    pendingDiaryVideoUrl = '';
     renderDiaryPhotosPreview();
+    setVideoPreview('diary', '');
     openModal('diaryModal');
   });
 
@@ -1913,9 +2005,69 @@ function setupEvents() {
     e.target.value = '';
   });
 
+  // Short video uploads (Cloudinary) for Memory & Journal modals
+  document.getElementById('memoryVideoTrigger').addEventListener('click', () => {
+    document.getElementById('memoryVideoFile').click();
+  });
+  document.getElementById('removeMemoryVideoBtn').addEventListener('click', () => {
+    pendingMemoryVideoUrl = '';
+    document.getElementById('memoryVideoFile').value = '';
+    setVideoPreview('memory', '');
+  });
+  document.getElementById('memoryVideoFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById('memoryVideoStatus');
+    activeVideoUploads += 1;
+    try {
+      const url = await uploadVideoToCloudinary(file, statusEl);
+      pendingMemoryVideoUrl = url;
+      setVideoPreview('memory', url, `Uploaded: ${file.name}`);
+      showToast('Video clip uploaded!');
+    } catch (err) {
+      pendingMemoryVideoUrl = '';
+      setVideoPreview('memory', '', err.message);
+      showToast(err.message);
+    } finally {
+      activeVideoUploads = Math.max(0, activeVideoUploads - 1);
+      e.target.value = '';
+    }
+  });
+
+  document.getElementById('diaryVideoTrigger').addEventListener('click', () => {
+    document.getElementById('diaryVideoFile').click();
+  });
+  document.getElementById('removeDiaryVideoBtn').addEventListener('click', () => {
+    pendingDiaryVideoUrl = '';
+    document.getElementById('diaryVideoFile').value = '';
+    setVideoPreview('diary', '');
+  });
+  document.getElementById('diaryVideoFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById('diaryVideoStatus');
+    activeVideoUploads += 1;
+    try {
+      const url = await uploadVideoToCloudinary(file, statusEl);
+      pendingDiaryVideoUrl = url;
+      setVideoPreview('diary', url, `Uploaded: ${file.name}`);
+      showToast('Video clip uploaded!');
+    } catch (err) {
+      pendingDiaryVideoUrl = '';
+      setVideoPreview('diary', '', err.message);
+      showToast(err.message);
+    } finally {
+      activeVideoUploads = Math.max(0, activeVideoUploads - 1);
+      e.target.value = '';
+    }
+  });
+
   // Memory submit
   document.getElementById('memoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (activeVideoUploads > 0) {
+      return showToast('Please wait for your video clip to finish uploading.');
+    }
     const editId = document.getElementById('memoryEditId').value;
     const existing = state.memories.find((m) => m.id === editId);
     const fileInput = document.getElementById('memoryPhotoFile');
@@ -1949,6 +2101,7 @@ function setupEvents() {
       unlockDate: document.getElementById('memoryUnlockDate').value,
       photo,
       photos: pendingNotePhotos,
+      video: pendingMemoryVideoUrl,
       story: document.getElementById('memoryStory').value.trim(),
       favorite: existing ? Boolean(existing.favorite) : false
     };
@@ -2000,6 +2153,9 @@ function setupEvents() {
   // Diary submit
   document.getElementById('diaryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (activeVideoUploads > 0) {
+      return showToast('Please wait for your video clip to finish uploading.');
+    }
     try {
       const { entry } = await apiRequest('/api/diary', {
         method: 'POST',
@@ -2008,11 +2164,13 @@ function setupEvents() {
           mood: document.getElementById('diaryMood').value,
           title: document.getElementById('diaryTitle').value.trim(),
           content: document.getElementById('diaryContent').value.trim(),
-          photos: pendingDiaryPhotos
+          photos: pendingDiaryPhotos,
+          video: pendingDiaryVideoUrl
         }
       });
       state.diary.unshift(entry);
       pendingDiaryPhotos = [];
+      pendingDiaryVideoUrl = '';
       closeModal('diaryModal');
       renderAll();
       showToast('Journal entry saved.');
@@ -2184,7 +2342,9 @@ function setupEvents() {
       document.getElementById('diaryDate').value = getTodayParts().iso;
       document.getElementById('diaryTitle').value = promptBtn.dataset.journalPrompt || '';
       pendingDiaryPhotos = [];
+      pendingDiaryVideoUrl = '';
       renderDiaryPhotosPreview();
+      setVideoPreview('diary', '');
       openModal('diaryModal');
       setTimeout(() => document.getElementById('diaryContent').focus(), 40);
       return;
