@@ -451,19 +451,27 @@ function renderHome() {
       <div class="featured-ring"></div>
       <div class="featured-head">
         <div>
-          <p class="eyebrow-warm">A LITTLE LOOK BACK</p>
-          <h3 class="featured-title">Featured memory</h3>
+          <p class="eyebrow-warm">YOUR PERSONAL ARCHIVE</p>
+          <h3 class="featured-title">Start your MemoryBox</h3>
         </div>
-        <span class="featured-pill">JUST FOR YOU</span>
+        <span class="featured-pill">EMPTY &amp; PRIVATE</span>
       </div>
-      <p class="featured-copy-text">Save your first memory with a photo and watch your featured spotlight appear right here.</p>
+      <p class="featured-copy-text" style="max-width:520px;">
+        Your space starts completely clean. Save your first photo memory, write a private journal entry, or seal a Time Capsule for the future.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; position:relative; z-index:2;">
+        <button type="button" class="btn-plum btn-pill" data-open-create-memory>+ Save your first memory</button>
+        <button type="button" class="pill-outline-btn" data-load-sample-demo>Load sample demo data</button>
+      </div>
+      <span class="featured-flower" aria-hidden="true">✿</span>
     `;
   } else {
     const isOtd = otd.length > 0 && otd[0].id === spotlight.id;
     const yearsAgo = getTodayParts().year - Number(spotlight.date.slice(0, 4));
     const pillLabel = isOtd ? `ON THIS DAY · ${yearsAgo} ${yearsAgo === 1 ? 'YR' : 'YRS'} AGO` : 'JUST FOR YOU';
-    const imgHtml = spotlight.photo
-      ? `<img src="${escapeHtml(spotlight.photo)}" alt="${escapeHtml(spotlight.title)}" />`
+    const spotlightImg = spotlight.photo || (Array.isArray(spotlight.photos) && spotlight.photos[0]) || '';
+    const imgHtml = spotlightImg
+      ? `<img src="${escapeHtml(spotlightImg)}" alt="${escapeHtml(spotlight.title)}" />`
       : `<div style="height:228px; display:grid; place-items:center; background:var(--sand-quote); font-family:var(--font-display);">✦ ${escapeHtml(spotlight.category)}</div>`;
 
     spotlightBox.innerHTML = `
@@ -1275,7 +1283,7 @@ function setupAuthEvents() {
       });
       showAppForUser(user);
       await loadArchiveFromServer();
-      showToast('Account created! Starter archive loaded.');
+      showToast('Account created! Your private MemoryBox is ready.');
     } catch (err) {
       showAuthError(err.message);
     }
@@ -1800,6 +1808,22 @@ function setupEvents() {
 
   // Delegated card actions
   document.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-open-create-memory]')) {
+      return openCreateMemoryModal(false);
+    }
+
+    if (e.target.closest('[data-load-sample-demo]')) {
+      try {
+        await apiRequest('/api/archive/seed', { method: 'POST' });
+        activeAlbumId = null;
+        await loadArchiveFromServer();
+        showToast('Sample demo archive loaded!');
+      } catch (err) {
+        showToast(err.message);
+      }
+      return;
+    }
+
     const removeNotePhotoBtn = e.target.closest('[data-remove-note-photo]');
     if (removeNotePhotoBtn) {
       const idx = Number(removeNotePhotoBtn.dataset.removeNotePhoto);

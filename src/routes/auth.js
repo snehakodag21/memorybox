@@ -10,7 +10,6 @@ const {
   clearJournalUnlockCookie,
   requireAuth
 } = require('../middleware/auth');
-const { seedSampleArchiveForUser } = require('../utils/seedUserArchive');
 
 const router = express.Router();
 
@@ -48,9 +47,6 @@ router.post('/signup', async (req, res, next) => {
       recoveryQuestion: recoveryAnswerHash ? recoveryQuestion : '',
       recoveryAnswerHash
     });
-
-    // Give new users starter sample memories (including "On This Day" examples)
-    await seedSampleArchiveForUser(user._id);
 
     const token = signAuthToken(user);
     setAuthCookie(res, token);
