@@ -202,28 +202,43 @@
       </header>
 
       <div class="page-wrap">
-        <!-- VIEW 1: HOME (Matches Reference Layout) -->
+        <!-- VIEW 1: HOME (Matches Reference Mockup) -->
         <section class="view active" id="view-dashboard">
           <!-- Editorial Hero Greeting -->
           <section class="hero-intro">
             <div>
-              <div class="hero-date-row">
-                <span class="hero-date-text" id="todayDateLabel"></span>
-                <span class="hero-sparkle">✳</span>
-              </div>
-              <h2 class="hero-heading" id="personalGreeting">Hello, memory keeper<span class="accent-dot">.</span></h2>
-              <p class="hero-subtitle">Every little moment deserves a place. What will you save today?</p>
+              <h2 class="hero-heading" id="personalGreeting">Good Morning, memory keeper<span class="accent-dot">!</span> <span aria-hidden="true">☀️</span></h2>
+              <p class="hero-subtitle">May your day be filled with happy memories ♡</p>
             </div>
-            <button type="button" class="btn-plum btn-pill" id="quickMemoryBtn">+ Add a memory</button>
+            <div class="hero-right-actions">
+              <span class="date-pill-badge" id="todayDateLabel"></span>
+              <button type="button" class="btn-plum btn-pill" id="quickMemoryBtn">+ Add a memory</button>
+            </div>
           </section>
 
-          <!-- 3-Card Stat Strip -->
-          <section class="stats-strip" id="statsGrid"></section>
-
-          <!-- 2-Column Editorial Spotlight + Coming Up -->
-          <section class="bento-row">
+          <!-- 3-Column Bento Row: Memory of the Day · Mood This Month · My Collections -->
+          <section class="bento-row-3">
             <div class="featured-card" id="featuredSpotlightCard"></div>
+            <div class="mood-card" id="homeMoodCard"></div>
+            <div class="collections-card" id="homeCollectionsCard"></div>
+          </section>
 
+          <!-- Recent Memories (4-Column Grid) -->
+          <section class="home-section">
+            <div class="section-head-row">
+              <div>
+                <h3 class="section-serif-title">Recent Memories <span style="color:var(--rose-deep);">♡</span></h3>
+              </div>
+              <div class="section-head-actions">
+                <button type="button" class="pill-outline-btn" id="homeFavFilterBtn">♡ Favourites</button>
+                <button type="button" class="text-action-link" data-jump-view="memories">View All →</button>
+              </div>
+            </div>
+            <div class="memories-grid-4" id="homeRecentGrid"></div>
+          </section>
+
+          <!-- Upcoming Special Dates & Time Capsule Banner -->
+          <section class="bento-row-2-bottom">
             <div class="upcoming-card">
               <div class="upcoming-head">
                 <div>
@@ -238,46 +253,18 @@
                 <span>›</span>
               </button>
             </div>
-          </section>
 
-          <!-- Recently Added Memories (4-Column Grid) -->
-          <section class="home-section">
-            <div class="section-head-row">
-              <div>
-                <p class="eyebrow-muted">YOUR COLLECTION</p>
-                <h3 class="section-serif-title">Recently added</h3>
+            <section class="capsule-callout">
+              <div class="capsule-callout-ornament" aria-hidden="true">✳</div>
+              <div class="capsule-callout-inner">
+                <div>
+                  <p class="eyebrow-warm">A NOTE TO YOUR FUTURE SELF</p>
+                  <h3 class="capsule-callout-title">Some stories are still being written.</h3>
+                  <p class="capsule-callout-sub">Save a letter today. Open it on a day in the future.</p>
+                </div>
+                <button type="button" class="capsule-callout-btn" data-jump-view="capsules">Explore time capsule ↗</button>
               </div>
-              <div class="section-head-actions">
-                <button type="button" class="pill-outline-btn" id="homeFavFilterBtn">♡ Favourites</button>
-                <button type="button" class="text-action-link" data-jump-view="memories">View all ›</button>
-              </div>
-            </div>
-            <div class="memories-grid-4" id="homeRecentGrid"></div>
-          </section>
-
-          <!-- Horizontal Albums Preview -->
-          <section class="home-section">
-            <div class="section-head-row">
-              <div>
-                <p class="eyebrow-muted">LITTLE COLLECTIONS</p>
-                <h3 class="section-serif-title">Your albums</h3>
-              </div>
-              <button type="button" class="text-action-link" data-jump-view="albums">Explore albums ›</button>
-            </div>
-            <div class="albums-mini-grid" id="homeAlbumsGrid"></div>
-          </section>
-
-          <!-- Time Capsule Callout Banner -->
-          <section class="capsule-callout">
-            <div class="capsule-callout-ornament" aria-hidden="true">✳</div>
-            <div class="capsule-callout-inner">
-              <div>
-                <p class="eyebrow-warm">A NOTE TO YOUR FUTURE SELF</p>
-                <h3 class="capsule-callout-title">Some stories are still being written.</h3>
-                <p class="capsule-callout-sub">Save a letter today. Open it on a day in the future.</p>
-              </div>
-              <button type="button" class="capsule-callout-btn" data-jump-view="capsules">Explore time capsule ↗</button>
-            </div>
+            </section>
           </section>
         </section>
 
@@ -374,6 +361,28 @@
               <p class="auth-error hidden" id="journalUnlockError"></p>
               <div style="margin-top:12px;">
                 <button type="button" class="text-action-link" id="openResetJournalPinBtn">Forgot PIN? Reset with account password</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="journal-insights hidden" id="journalInsightsWrap">
+            <div class="mood-summary-panel">
+              <div class="mood-summary-top">
+                <strong>😊 Mood Summary</strong>
+                <select id="diaryMoodPeriod" class="mood-period-select">
+                  <option value="month">This Month</option>
+                  <option value="all">All Time</option>
+                </select>
+              </div>
+              <div id="diaryMoodSummaryBody"></div>
+            </div>
+
+            <div class="journal-prompts-panel">
+              <p class="prompts-heading">✦ Journal Prompts</p>
+              <div class="prompt-chips-row">
+                <button type="button" class="prompt-chip" data-journal-prompt="Today's small win">Today's small win ✨</button>
+                <button type="button" class="prompt-chip" data-journal-prompt="3 things I'm grateful for">3 things I'm grateful for ♡</button>
+                <button type="button" class="prompt-chip" data-journal-prompt="A note to future me">A note to future me ✉</button>
               </div>
             </div>
           </div>
@@ -509,6 +518,27 @@
         </footer>
       </div>
     </div>
+
+    <!-- Mobile Sticky Bottom Navigation -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobile navigation">
+      <button type="button" class="mbn-item active" data-view="dashboard">
+        <span class="mbn-icon">⌂</span>
+        <span>Home</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="memories">
+        <span class="mbn-icon">◫</span>
+        <span>Memories</span>
+      </button>
+      <button type="button" class="mbn-plus" id="mobileQuickAddBtn" aria-label="Add memory">+</button>
+      <button type="button" class="mbn-item" data-view="diary">
+        <span class="mbn-icon">✎</span>
+        <span>Journal</span>
+      </button>
+      <button type="button" class="mbn-item" data-view="capsules">
+        <span class="mbn-icon">🔒</span>
+        <span>Capsules</span>
+      </button>
+    </nav>
   </div>
 
   <!-- MODAL: ADD / EDIT MEMORY (Styled like Reference Modal) -->
@@ -865,6 +895,42 @@
         <button type="submit" class="btn-plum-rect">Reset PIN</button>
       </div>
     </form>
+  </div>
+
+  <!-- LIGHTBOX: FULL-SCREEN PHOTO VIEWER (1 / N) -->
+  <div class="lightbox-overlay hidden" id="photoLightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+    <div class="lightbox-topbar">
+      <span class="lightbox-counter" id="lightboxCounter">1 / 1</span>
+      <button type="button" class="lightbox-close-btn" id="lightboxCloseBtn" aria-label="Close viewer">✕</button>
+    </div>
+    <div class="lightbox-stage">
+      <button type="button" class="lightbox-arrow left" id="lightboxPrevBtn" aria-label="Previous photo">‹</button>
+      <img id="lightboxImg" src="" alt="Full-size memory photo" />
+      <button type="button" class="lightbox-arrow right" id="lightboxNextBtn" aria-label="Next photo">›</button>
+    </div>
+    <div class="lightbox-bottombar">
+      <a id="lightboxDownloadBtn" class="lightbox-action-btn" href="#" download="memorybox-photo.jpg" title="Download photo">⬇ Download</a>
+    </div>
+  </div>
+
+  <!-- MODAL: DOWNLOADABLE POLAROID KEEPSAKE CARD -->
+  <div class="modal-backdrop hidden" id="keepsakeModal">
+    <div class="modal-card modal-reference keepsake-modal-card">
+      <div class="modal-head-ref" style="margin-bottom:12px;">
+        <div>
+          <p class="eyebrow-rose">SHAREABLE POSTCARD</p>
+          <h3 class="modal-serif-title">Polaroid Keepsake</h3>
+        </div>
+        <button type="button" class="round-close-btn" data-close-modal="keepsakeModal" aria-label="Close">✕</button>
+      </div>
+      <div class="keepsake-preview-wrap">
+        <canvas id="keepsakeCanvas" width="760" height="940"></canvas>
+      </div>
+      <div class="modal-actions-row">
+        <button type="button" class="btn-outline-rect" data-close-modal="keepsakeModal">Close</button>
+        <button type="button" class="btn-plum-rect" id="downloadKeepsakePngBtn">⬇ Download Keepsake</button>
+      </div>
+    </div>
   </div>
 
   <!-- Toast -->

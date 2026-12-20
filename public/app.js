@@ -136,14 +136,22 @@ function showAuthGate() {
   document.getElementById('authGate').classList.remove('hidden');
 }
 
+function getGreetingMeta() {
+  const hr = new Date().getHours();
+  if (hr < 12) return { phrase: 'Good Morning', icon: '☀️' };
+  if (hr < 17) return { phrase: 'Good Afternoon', icon: '🌤️' };
+  return { phrase: 'Good Evening', icon: '🌙' };
+}
+
 function showAppForUser(user) {
   currentUser = user;
   const fullName = user.name || 'memory keeper';
   const firstName = fullName.split(' ')[0];
   const initial = firstName.charAt(0).toUpperCase() || 'M';
+  const greet = getGreetingMeta();
 
   document.getElementById('personalGreeting').innerHTML =
-    `Hello, ${escapeHtml(firstName)}<span class="accent-dot">.</span>`;
+    `${greet.phrase}, ${escapeHtml(firstName)}<span class="accent-dot">!</span> <span aria-hidden="true">${greet.icon}</span>`;
   document.getElementById('currentUserName').textContent = fullName;
   document.getElementById('currentUserEmail').textContent = user.email || 'Personal archive';
   document.getElementById('sidebarAvatarInitial').textContent = initial;
@@ -233,6 +241,9 @@ function switchView(viewName, { pushHistory = true } = {}) {
   document.querySelectorAll('.nav-link[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === targetView);
   });
+  document.querySelectorAll('.mbn-item[data-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === targetView);
+  });
   document.querySelectorAll('.view').forEach((sec) => {
     sec.classList.toggle('active', sec.id === `view-${targetView}`);
   });
@@ -285,13 +296,12 @@ function renderAll() {
 
 function renderHeaderDate() {
   const now = new Date();
-  const formatted = now.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
+  const pillFormatted = now.toLocaleDateString('en-US', {
+    month: 'short',
     day: 'numeric',
     year: 'numeric'
-  }).toUpperCase().replace(',', ' ·');
-  document.getElementById('todayDateLabel').textContent = formatted;
+  });
+  document.getElementById('todayDateLabel').textContent = `📅 ${pillFormatted}`;
   document.getElementById('otdDateBadge').textContent = now.toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric'
@@ -405,42 +415,126 @@ function renderMemoryCardHtml(mem, extraTag = '') {
   `;
 }
 
-function renderHome() {
-  // 1. 3-Card Stat Strip
-  document.getElementById('statsGrid').innerHTML = `
-    <div class="stat-card-ref">
-      <span class="stat-icon-box tint-rose">◫</span>
-      <div>
-        <p class="stat-label">Memories saved</p>
-        <div class="stat-number-row">
-          <span class="stat-num">${pad2(state.memories.length)}</span>
-          <span class="stat-detail">Little moments, kept safe</span>
-        </div>
-      </div>
-    </div>
-    <div class="stat-card-ref">
-      <span class="stat-icon-box tint-sage">▤</span>
-      <div>
-        <p class="stat-label">Your albums</p>
-        <div class="stat-number-row">
-          <span class="stat-num">${pad2(state.albums.length)}</span>
-          <span class="stat-detail">Stories in their own places</span>
-        </div>
-      </div>
-    </div>
-    <div class="stat-card-ref">
-      <span class="stat-icon-box tint-gold">📅</span>
-      <div>
-        <p class="stat-label">Special dates</p>
-        <div class="stat-number-row">
-          <span class="stat-num">${pad2(state.reminders.length)}</span>
-          <span class="stat-detail">Lovely days ahead</span>
-        </div>
-      </div>
-    </div>
-  `;
+const MOOD_COLORS = {
+  Happy: '#C98C69',
+  Calm: '#8FA89B',
+  Grateful: '#7B5443',
+  Reflective: '#CBB4D4',
+  Excited: '#E2B76E'
+};
 
-  // 2. Featured Spotlight Card (prefers On This Day flashback, else latest unlocked memory)
+function computeMoodStats(period = 'month', { fallbackToAll = false } = {}) {
+  const entries = Array.isArray(state.diary) ? state.diary : [];
+  if (state.journalLocked || entries.length === 0) {
+    return { total: 0, items: [], isFallbackAll: false };
+  }
+
+  const now = new Date();
+  const currentYm = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+  let pool = period === 'month'
+    ? entries.filter((d) => String(d.date || '').startsWith(currentYm))
+    : entries;
+
+  let isFallbackAll = false;
+  if (period === 'month' && pool.length === 0 && fallbackToAll && entries.length > 0) {
+    pool = entries;
+    isFallbackAll = true;
+  }
+
+  if (pool.length === 0) {
+    return { total: 0, items: [], isFallbackAll: false };
+  }
+
+  const counts = {};
+  pool.forEach((d) => {
+    const mood = d.mood || 'Grateful';
+    counts[mood] = (counts[mood] || 0) + 1;
+  });
+
+  const total = pool.length;
+  const items = Object.entries(counts)
+    .map(([mood, count]) => ({
+      mood,
+      count,
+      pct: Math.round((count / total) * 100),
+      color: MOOD_COLORS[mood] || '#9A8050'
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  return { total, items, isFallbackAll };
+}
+
+function renderMoodBreakdownHtml(stats, inlineLegend = false) {
+  const barSegments = stats.items
+    .map((item) => `<span class="mood-seg" style="width:${item.pct}%; background:${item.color};" title="${escapeHtml(item.mood)} ${item.pct}%"></span>`)
+    .join('');
+
+  if (inlineLegend) {
+    const legendItems = stats.items
+      .map((item) => `
+        <span class="mood-legend-left" style="font-size:12px;">
+          <span class="mood-dot" style="background:${item.color};"></span>
+          <span>${escapeHtml(item.mood)} ${item.pct}%</span>
+        </span>
+      `)
+      .join('');
+    return `
+      <div class="mood-bar-track">${barSegments}</div>
+      <div class="mood-inline-legend">${legendItems}</div>
+    `;
+  }
+
+  const legendRows = stats.items
+    .slice(0, 4)
+    .map((item) => `
+      <div class="mood-legend-row">
+        <span class="mood-legend-left">
+          <span class="mood-dot" style="background:${item.color};"></span>
+          <span>${escapeHtml(item.mood)}</span>
+        </span>
+        <strong>${item.pct}%</strong>
+      </div>
+    `)
+    .join('');
+
+  return `
+    <div class="mood-bar-track">${barSegments}</div>
+    <div class="mood-legend">${legendRows}</div>
+  `;
+}
+
+function getAlbumPhotos(albumId, maxPhotos = 4) {
+  const photos = [];
+  state.memories
+    .filter((m) => m.albumId === albumId && !m.isLocked)
+    .forEach((m) => {
+      if (m.photo && !photos.includes(m.photo)) photos.push(m.photo);
+      if (Array.isArray(m.photos)) {
+        m.photos.forEach((p) => {
+          if (p && !photos.includes(p)) photos.push(p);
+        });
+      }
+    });
+  return photos.slice(0, maxPhotos);
+}
+
+function renderAlbumCollageHtml(album, extraClass = '') {
+  const photos = getAlbumPhotos(album.id, 4);
+  const tint = escapeHtml(album.color || '#806068');
+  const cells = [0, 1, 2, 3].map((idx) => {
+    const src = photos[idx];
+    if (src) {
+      return `<div class="collage-cell"><img src="${escapeHtml(src)}" alt="${escapeHtml(album.name)} photo ${idx + 1}" loading="lazy" /></div>`;
+    }
+    const opacity = 0.85 - idx * 0.14;
+    return `<div class="collage-cell" style="background:${tint}; opacity:${opacity};">${idx === 0 ? '♡' : '✦'}</div>`;
+  }).join('');
+
+  return `<div class="collage-2x2 ${extraClass}">${cells}</div>`;
+}
+
+function renderHome() {
+  // 1. Memory of the Day / Featured Spotlight Card
   const otd = getOnThisDayMemories();
   const unlockedMemories = state.memories.filter((m) => !m.isLocked);
   const spotlight = otd[0] || unlockedMemories[0];
@@ -468,35 +562,31 @@ function renderHome() {
   } else {
     const isOtd = otd.length > 0 && otd[0].id === spotlight.id;
     const yearsAgo = getTodayParts().year - Number(spotlight.date.slice(0, 4));
-    const pillLabel = isOtd ? `ON THIS DAY · ${yearsAgo} ${yearsAgo === 1 ? 'YR' : 'YRS'} AGO` : 'JUST FOR YOU';
+    const pillLabel = isOtd ? `ON THIS DAY · ${yearsAgo} ${yearsAgo === 1 ? 'YR' : 'YRS'} AGO` : 'MEMORY OF THE DAY';
     const spotlightImg = spotlight.photo || (Array.isArray(spotlight.photos) && spotlight.photos[0]) || '';
     const imgHtml = spotlightImg
       ? `<img src="${escapeHtml(spotlightImg)}" alt="${escapeHtml(spotlight.title)}" />`
-      : `<div style="height:228px; display:grid; place-items:center; background:var(--sand-quote); font-family:var(--font-display);">✦ ${escapeHtml(spotlight.category)}</div>`;
+      : `<div style="height:195px; display:grid; place-items:center; background:var(--sand-quote); border-radius:6px; font-family:var(--font-display);">✦ ${escapeHtml(spotlight.category)}</div>`;
 
     spotlightBox.innerHTML = `
       <div class="featured-ring"></div>
       <div class="featured-head">
         <div>
           <p class="eyebrow-warm">${isOtd ? 'AUTOMATIC FLASHBACK' : 'A LITTLE LOOK BACK'}</p>
-          <h3 class="featured-title">${isOtd ? 'On This Day' : 'Featured memory'}</h3>
+          <h3 class="featured-title">${isOtd ? 'On This Day' : 'Memory of the Day'}</h3>
         </div>
         <span class="featured-pill">${escapeHtml(pillLabel)}</span>
       </div>
       <div class="featured-grid">
-        <div class="polaroid-frame">
+        <div class="polaroid-taped">
           ${imgHtml}
-          <div class="polaroid-caption">
-            <span>A moment to keep</span>
-            <span style="color:var(--rose-deep);">♡</span>
-          </div>
         </div>
         <div>
-          <span class="featured-copy-badge">★ ${escapeHtml((spotlight.category || 'YOUR HAPPY PLACE').toUpperCase())}</span>
           <h4 class="featured-copy-title">${escapeHtml(spotlight.title)}</h4>
-          <p class="featured-copy-text">${escapeHtml(spotlight.story)}</p>
-          <button type="button" class="featured-revisit-btn" data-view-memory="${spotlight.id}">
-            Revisit this memory ↗
+          <p class="featured-copy-text">“${escapeHtml(spotlight.story)}”</p>
+          <p class="memory-date-sub" style="margin-top:8px;">📅 ${formatReadableDate(spotlight.date)}</p>
+          <button type="button" class="featured-action-btn" data-view-memory="${spotlight.id}">
+            View Memory →
           </button>
         </div>
       </div>
@@ -504,7 +594,68 @@ function renderHome() {
     `;
   }
 
-  // 3. Coming Up Special Dates (max 3)
+  // 2. My Mood This Month Card
+  const moodCard = document.getElementById('homeMoodCard');
+  if (state.journalLocked) {
+    moodCard.innerHTML = `
+      <div class="mood-card-head">
+        <h3><span aria-hidden="true">😊</span> My Mood This Month</h3>
+        <button type="button" class="text-action-link" data-jump-view="diary">Unlock →</button>
+      </div>
+      <p class="memory-date-sub" style="margin-bottom:14px;">Your journal is PIN-protected. Unlock it in My Journal to see your mood insights.</p>
+      <button type="button" class="pill-outline-btn" style="align-self:flex-start;" data-jump-view="diary">🔒 Open Journal</button>
+    `;
+  } else {
+    const moodStats = computeMoodStats('month', { fallbackToAll: true });
+    const moodSub = moodStats.isFallbackAll ? 'All Entries' : 'This Month';
+    moodCard.innerHTML = `
+      <div class="mood-card-head">
+        <h3><span aria-hidden="true">😊</span> My Mood</h3>
+        <button type="button" class="text-action-link" data-jump-view="diary">${moodSub} →</button>
+      </div>
+      ${moodStats.total === 0
+        ? `<p class="memory-date-sub" style="margin-bottom:14px;">No journal reflections yet. Write your first reflection to track your mood.</p>
+           <button type="button" class="pill-outline-btn" style="align-self:flex-start;" data-jump-view="diary">+ Write entry</button>`
+        : renderMoodBreakdownHtml(moodStats, false)}
+    `;
+  }
+
+  // 3. My Collections Card (top album 2x2 collage)
+  const collectionsCard = document.getElementById('homeCollectionsCard');
+  if (state.albums.length === 0) {
+    collectionsCard.innerHTML = `
+      <div class="collections-card-head">
+        <h3>My Collections</h3>
+        <button type="button" class="text-action-link" data-jump-view="albums">View All →</button>
+      </div>
+      <p class="memory-date-sub" style="margin-bottom:14px;">Group your favorite memories into curated photo albums.</p>
+      <button type="button" class="pill-outline-btn" style="align-self:flex-start;" data-open-create-album>+ New Album</button>
+    `;
+  } else {
+    const sortedAlbums = [...state.albums].sort(
+      (a, b) => getAlbumPhotos(b.id, 4).length - getAlbumPhotos(a.id, 4).length
+    );
+    const topAlbum = sortedAlbums[0];
+    const count = state.memories.filter((m) => m.albumId === topAlbum.id).length;
+    collectionsCard.innerHTML = `
+      <div class="collections-card-head">
+        <h3>My Collections</h3>
+        <button type="button" class="text-action-link" data-jump-view="albums">View All →</button>
+      </div>
+      <div style="cursor:pointer;" data-open-album="${topAlbum.id}">
+        ${renderAlbumCollageHtml(topAlbum)}
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px;">
+          <div>
+            <strong style="font-size:14px;">${escapeHtml(topAlbum.name)} <span style="color:var(--rose-deep);">♡</span></strong>
+            <p class="memory-date-sub">${count} ${count === 1 ? 'Memory' : 'Memories'}</p>
+          </div>
+          <span class="text-action-link">Open →</span>
+        </div>
+      </div>
+    `;
+  }
+
+  // 4. Coming Up Special Dates (max 3)
   const sortedReminders = [...state.reminders]
     .sort((a, b) => getDaysUntilNextOccurrence(a.date) - getDaysUntilNextOccurrence(b.date))
     .slice(0, 3);
@@ -536,7 +687,7 @@ function renderHome() {
       .join('');
   }
 
-  // 4. Recently Added (top 4, with optional favorites filter)
+  // 5. Recent Memories (top 4, with optional favorites filter)
   const globalQuery = document.getElementById('globalSearchInput').value.trim().toLowerCase();
   const homeList = state.memories
     .filter((m) => {
@@ -553,36 +704,6 @@ function renderHome() {
     homeGrid.innerHTML = `<div class="empty-state">No memories match right now. Try adding a new memory!</div>`;
   } else {
     homeGrid.innerHTML = homeList.map((m) => renderMemoryCardHtml(m)).join('');
-  }
-
-  // 5. Horizontal Albums Preview (top 3)
-  const homeAlbumsGrid = document.getElementById('homeAlbumsGrid');
-  const previewAlbums = state.albums.slice(0, 3);
-  if (previewAlbums.length === 0) {
-    homeAlbumsGrid.innerHTML = `<div class="empty-state">Create your first album to group memories.</div>`;
-  } else {
-    homeAlbumsGrid.innerHTML = previewAlbums
-      .map((alb) => {
-        const albMemories = state.memories.filter((m) => m.albumId === alb.id && !m.isLocked);
-        const totalCount = state.memories.filter((m) => m.albumId === alb.id).length;
-        const coverPhoto = albMemories.find((m) => m.photo)?.photo || '';
-        const thumbContent = coverPhoto
-          ? `<img src="${escapeHtml(coverPhoto)}" alt="${escapeHtml(alb.name)}" />`
-          : `<span>▤</span>`;
-        return `
-          <button type="button" class="album-mini-card" data-open-album="${alb.id}">
-            <div class="album-mini-thumb" style="background:${escapeHtml(alb.color || '#806068')};">
-              ${thumbContent}
-            </div>
-            <div class="album-mini-info">
-              <h4>${escapeHtml(alb.name)}</h4>
-              <p>${totalCount} ${totalCount === 1 ? 'memory' : 'memories'}</p>
-            </div>
-            <span style="color:#B4A79A;">›</span>
-          </button>
-        `;
-      })
-      .join('');
   }
 }
 
@@ -677,21 +798,19 @@ function renderOnThisDayView() {
 
 function renderAlbums() {
   const grid = document.getElementById('albumsGrid');
-  if (state.albums.length === 0) {
-    grid.innerHTML = `<div class="empty-state">No albums yet. Create one to organize your memories!</div>`;
-    return;
-  }
-
-  grid.innerHTML = state.albums
+  const albumCardsHtml = state.albums
     .map((alb) => {
       const count = state.memories.filter((m) => m.albumId === alb.id).length;
       return `
         <article class="album-card">
-          <div class="album-cover" style="background: ${escapeHtml(alb.color || '#806068')};">
-            <span class="album-count">${count} ${count === 1 ? 'memory' : 'memories'}</span>
-            <h3>${escapeHtml(alb.name)}</h3>
+          <div style="cursor:pointer;" data-open-album="${alb.id}">
+            ${renderAlbumCollageHtml(alb, 'album-card-collage')}
           </div>
           <div class="album-info">
+            <h3 style="font-family:var(--font-display); font-size:20px; margin-bottom:4px;">
+              ${escapeHtml(alb.name)} <span style="color:var(--rose-deep);">♡</span>
+            </h3>
+            <p class="memory-date-sub" style="margin-bottom:8px;">${count} ${count === 1 ? 'Memory' : 'Memories'}</p>
             <p class="album-desc">${escapeHtml(alb.description || 'Curated memory collection.')}</p>
             <div style="display:flex; gap:8px;">
               <button type="button" class="pill-outline-btn" style="flex:1; justify-content:center;" data-open-album="${alb.id}">Open album</button>
@@ -702,6 +821,15 @@ function renderAlbums() {
       `;
     })
     .join('');
+
+  const createCardHtml = `
+    <button type="button" class="album-create-card" data-open-create-album>
+      <span class="album-create-plus">+</span>
+      <span>Create New Album</span>
+    </button>
+  `;
+
+  grid.innerHTML = `${albumCardsHtml}${createCardHtml}`;
 }
 
 function renderTimeline() {
@@ -789,6 +917,9 @@ function renderCapsules() {
 
 function renderDiary() {
   const lockScreen = document.getElementById('journalLockScreen');
+  const insightsWrap = document.getElementById('journalInsightsWrap');
+  const moodBody = document.getElementById('diaryMoodSummaryBody');
+  const moodPeriodEl = document.getElementById('diaryMoodPeriod');
   const list = document.getElementById('diaryList');
   const searchInput = document.getElementById('diarySearchInput');
   const writeBtn = document.getElementById('newDiaryBtn');
@@ -803,6 +934,7 @@ function renderDiary() {
   if (state.journalLocked) {
     searchInput.classList.add('hidden');
     writeBtn.classList.add('hidden');
+    insightsWrap.classList.add('hidden');
     lockScreen.classList.remove('hidden');
     list.classList.add('hidden');
     const countText = state.diaryCount > 0
@@ -815,8 +947,17 @@ function renderDiary() {
 
   searchInput.classList.remove('hidden');
   writeBtn.classList.remove('hidden');
+  insightsWrap.classList.remove('hidden');
   lockScreen.classList.add('hidden');
   list.classList.remove('hidden');
+
+  const period = moodPeriodEl ? moodPeriodEl.value : 'month';
+  const moodStats = computeMoodStats(period, { fallbackToAll: false });
+  if (moodStats.total === 0) {
+    moodBody.innerHTML = `<p class="memory-date-sub">No entries ${period === 'month' ? 'this month' : 'yet'}. Pick a prompt or write a new entry!</p>`;
+  } else {
+    moodBody.innerHTML = renderMoodBreakdownHtml(moodStats, true);
+  }
 
   const query = searchInput.value.trim().toLowerCase();
   const entries = [...state.diary]
@@ -835,7 +976,7 @@ function renderDiary() {
     .map((d) => {
       const photos = Array.isArray(d.photos) ? d.photos : [];
       const photosHtml = photos.length > 0
-        ? `<div class="diary-photos-grid">${photos.map((src, i) => `<img src="${escapeHtml(src)}" alt="Journal photo ${i + 1}" loading="lazy" />`).join('')}</div>`
+        ? `<div class="diary-photos-grid">${photos.map((src, i) => `<img src="${escapeHtml(src)}" alt="Journal photo ${i + 1}" loading="lazy" data-diary-photo-entry="${d.id}" data-photo-index="${i}" />`).join('')}</div>`
         : '';
       return `
       <article class="diary-card private-sensitive">
@@ -1115,6 +1256,144 @@ function openEditMemoryModal(memoryId) {
   openModal('memoryModal');
 }
 
+let lightboxPhotos = [];
+let lightboxIndex = 0;
+let activeKeepsakeTitle = 'keepsake';
+
+function getMemoryAllPhotos(mem) {
+  if (!mem) return [];
+  const list = [];
+  if (mem.photo) list.push(mem.photo);
+  if (Array.isArray(mem.photos)) {
+    mem.photos.forEach((p) => {
+      if (p) list.push(p);
+    });
+  }
+  return list;
+}
+
+function updateLightboxView() {
+  if (lightboxPhotos.length === 0) return;
+  const src = lightboxPhotos[lightboxIndex];
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${lightboxPhotos.length}`;
+  document.getElementById('lightboxDownloadBtn').href = src;
+  const single = lightboxPhotos.length <= 1;
+  document.getElementById('lightboxPrevBtn').classList.toggle('hidden', single);
+  document.getElementById('lightboxNextBtn').classList.toggle('hidden', single);
+}
+
+function openLightbox(photos, startIndex = 0) {
+  const clean = (photos || []).filter(Boolean);
+  if (clean.length === 0) return;
+  lightboxPhotos = clean;
+  lightboxIndex = Math.max(0, Math.min(startIndex, clean.length - 1));
+  updateLightboxView();
+  document.getElementById('photoLightbox').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeLightbox() {
+  document.getElementById('photoLightbox').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawKeepsakeCanvas(mem) {
+  const canvas = document.getElementById('keepsakeCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  activeKeepsakeTitle = (mem.title || 'keepsake').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'keepsake';
+
+  const drawFrameAndText = (imgOrNull) => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#EFE4D8';
+    ctx.fillRect(0, 0, W, H);
+
+    // Polaroid card drop shadow + white frame
+    ctx.save();
+    ctx.shadowColor = 'rgba(61, 43, 34, 0.20)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 14;
+    drawRoundedRectPath(ctx, 48, 38, 664, 864, 18);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.restore();
+
+    // Photo window
+    const px = 86;
+    const py = 78;
+    const pw = 588;
+    const ph = 588;
+    ctx.save();
+    drawRoundedRectPath(ctx, px, py, pw, ph, 10);
+    ctx.clip();
+    if (imgOrNull) {
+      const scale = Math.max(pw / imgOrNull.width, ph / imgOrNull.height);
+      const dw = imgOrNull.width * scale;
+      const dh = imgOrNull.height * scale;
+      ctx.drawImage(imgOrNull, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = '#F5ECE2';
+      ctx.fillRect(px, py, pw, ph);
+      ctx.fillStyle = '#664435';
+      ctx.font = 'italic 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦ MemoryBox Keepsake', W / 2, py + ph / 2);
+    }
+    ctx.restore();
+
+    // Handwritten-style serif title + date + brand footer
+    ctx.fillStyle = '#3D2B22';
+    ctx.textAlign = 'center';
+    ctx.font = 'italic 34px Georgia, serif';
+    const rawTitle = (mem.title || 'A cherished moment').trim();
+    const titleLine = rawTitle.length > 34 ? `${rawTitle.slice(0, 32)}…` : rawTitle;
+    ctx.fillText(`${titleLine} ♡`, W / 2, 745);
+
+    ctx.fillStyle = '#7C6D63';
+    ctx.font = '500 20px "DM Sans", sans-serif';
+    ctx.fillText(formatReadableDate(mem.date), W / 2, 795);
+
+    ctx.fillStyle = '#A08C7E';
+    ctx.font = 'italic 21px Georgia, serif';
+    ctx.fillText('— MemoryBox —', W / 2, 855);
+  };
+
+  drawFrameAndText(null);
+  const photoSrc = getMemoryAllPhotos(mem)[0];
+  if (!photoSrc) return;
+
+  const img = new Image();
+  if (/^https?:/i.test(photoSrc)) {
+    img.crossOrigin = 'anonymous';
+  }
+  img.onload = () => drawFrameAndText(img);
+  img.onerror = () => drawFrameAndText(null);
+  img.src = photoSrc;
+}
+
+function openKeepsakeModal(memoryId) {
+  const mem = state.memories.find((m) => m.id === memoryId && !m.isLocked);
+  if (!mem) return;
+  drawKeepsakeCanvas(mem);
+  openModal('keepsakeModal');
+}
+
 function openMemoryDetail(memoryId) {
   const mem = state.memories.find((m) => m.id === memoryId);
   if (!mem) return;
@@ -1139,25 +1418,29 @@ function openMemoryDetail(memoryId) {
   }
 
   const notePhotos = Array.isArray(mem.photos) ? mem.photos : [];
+  const offset = mem.photo ? 1 : 0;
   const noteGalleryHtml = notePhotos.length > 0
     ? `
       <div class="detail-photos-section">
-        <p class="detail-photos-label">Photos attached to this moment (${notePhotos.length})</p>
+        <p class="detail-photos-label">Photos attached to this moment (${notePhotos.length}) · Click any photo to enlarge</p>
         <div class="detail-photos-grid">
-          ${notePhotos.map((src, i) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(mem.title)} photo ${i + 1}" />`).join('')}
+          ${notePhotos.map((src, i) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(mem.title)} photo ${i + 1}" data-memory-photo-id="${mem.id}" data-photo-index="${offset + i}" />`).join('')}
         </div>
       </div>
     `
     : '';
 
   document.getElementById('memoryDetailBody').innerHTML = `
-    ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" />` : ''}
+    ${mem.photo ? `<img src="${escapeHtml(mem.photo)}" alt="${escapeHtml(mem.title)}" style="cursor:zoom-in;" data-memory-photo-id="${mem.id}" data-photo-index="0" />` : ''}
     <p class="memory-date-sub" style="font-size:12px; margin-bottom:10px;">${formatReadableDate(mem.date)}</p>
     <p style="white-space:pre-line; font-size:14px; line-height:1.65; margin-bottom:16px;">${escapeHtml(mem.story)}</p>
     ${noteGalleryHtml}
-    <div style="display:flex; flex-wrap:wrap; gap:8px;">
-      ${album ? `<span class="tag-chip">Album: ${escapeHtml(album.name)}</span>` : ''}
-      ${(mem.people || []).map((p) => `<span class="tag-chip">👤 ${escapeHtml(p)}</span>`).join('')}
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:8px;">
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        ${album ? `<span class="tag-chip">Album: ${escapeHtml(album.name)}</span>` : ''}
+        ${(mem.people || []).map((p) => `<span class="tag-chip">👤 ${escapeHtml(p)}</span>`).join('')}
+      </div>
+      <button type="button" class="pill-outline-btn" data-open-keepsake="${mem.id}">🖼 Download Keepsake</button>
     </div>
   `;
   openModal('memoryDetailModal');
@@ -1804,12 +2087,106 @@ function setupEvents() {
   });
 
   document.getElementById('diarySearchInput').addEventListener('input', renderDiary);
+  document.getElementById('diaryMoodPeriod').addEventListener('change', renderDiary);
   document.getElementById('docTypeFilter').addEventListener('change', renderDocuments);
+
+  // Mobile bottom navigation
+  document.querySelectorAll('.mbn-item[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+  const mobileQuickAddBtn = document.getElementById('mobileQuickAddBtn');
+  if (mobileQuickAddBtn) {
+    mobileQuickAddBtn.addEventListener('click', () => openCreateMemoryModal(false));
+  }
+
+  // Lightbox controls & keyboard navigation
+  const lightboxEl = document.getElementById('photoLightbox');
+  document.getElementById('lightboxCloseBtn').addEventListener('click', closeLightbox);
+  lightboxEl.addEventListener('click', (e) => {
+    if (e.target === lightboxEl || e.target.classList.contains('lightbox-stage')) {
+      closeLightbox();
+    }
+  });
+  document.getElementById('lightboxPrevBtn').addEventListener('click', () => {
+    if (lightboxPhotos.length <= 1) return;
+    lightboxIndex = (lightboxIndex - 1 + lightboxPhotos.length) % lightboxPhotos.length;
+    updateLightboxView();
+  });
+  document.getElementById('lightboxNextBtn').addEventListener('click', () => {
+    if (lightboxPhotos.length <= 1) return;
+    lightboxIndex = (lightboxIndex + 1) % lightboxPhotos.length;
+    updateLightboxView();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (lightboxEl.classList.contains('hidden')) return;
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowLeft' && lightboxPhotos.length > 1) {
+      lightboxIndex = (lightboxIndex - 1 + lightboxPhotos.length) % lightboxPhotos.length;
+      updateLightboxView();
+    }
+    if (e.key === 'ArrowRight' && lightboxPhotos.length > 1) {
+      lightboxIndex = (lightboxIndex + 1) % lightboxPhotos.length;
+      updateLightboxView();
+    }
+  });
+
+  // Polaroid Keepsake PNG download
+  document.getElementById('downloadKeepsakePngBtn').addEventListener('click', () => {
+    const canvas = document.getElementById('keepsakeCanvas');
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.download = `memorybox-${activeKeepsakeTitle}.png`;
+      link.href = dataUrl;
+      link.click();
+      showToast('Keepsake downloaded!');
+    } catch {
+      showToast('External web image URLs restrict canvas export. Upload a photo file to download as a PNG keepsake.');
+    }
+  });
 
   // Delegated card actions
   document.addEventListener('click', async (e) => {
     if (e.target.closest('[data-open-create-memory]')) {
       return openCreateMemoryModal(false);
+    }
+
+    if (e.target.closest('[data-open-create-album]')) {
+      document.getElementById('albumForm').reset();
+      return openModal('albumModal');
+    }
+
+    const promptBtn = e.target.closest('[data-journal-prompt]');
+    if (promptBtn) {
+      document.getElementById('diaryForm').reset();
+      document.getElementById('diaryDate').value = getTodayParts().iso;
+      document.getElementById('diaryTitle').value = promptBtn.dataset.journalPrompt || '';
+      pendingDiaryPhotos = [];
+      renderDiaryPhotosPreview();
+      openModal('diaryModal');
+      setTimeout(() => document.getElementById('diaryContent').focus(), 40);
+      return;
+    }
+
+    const keepsakeBtn = e.target.closest('[data-open-keepsake]');
+    if (keepsakeBtn) {
+      return openKeepsakeModal(keepsakeBtn.dataset.openKeepsake);
+    }
+
+    const memPhotoEl = e.target.closest('[data-memory-photo-id]');
+    if (memPhotoEl) {
+      const mem = state.memories.find((m) => m.id === memPhotoEl.dataset.memoryPhotoId);
+      const photos = getMemoryAllPhotos(mem);
+      return openLightbox(photos, Number(memPhotoEl.dataset.photoIndex || 0));
+    }
+
+    const diaryPhotoEl = e.target.closest('[data-diary-photo-entry]');
+    if (diaryPhotoEl) {
+      const entry = state.diary.find((d) => d.id === diaryPhotoEl.dataset.diaryPhotoEntry);
+      if (entry && Array.isArray(entry.photos)) {
+        return openLightbox(entry.photos, Number(diaryPhotoEl.dataset.photoIndex || 0));
+      }
+      return;
     }
 
     if (e.target.closest('[data-load-sample-demo]')) {
