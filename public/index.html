@@ -793,10 +793,13 @@
               <option value="Special Event">Special Event</option>
             </select>
           </label>
-          <label class="field-label">Birthdate / Date *
+          <label class="field-label">Special Date *
             <input type="date" id="reminderDate" class="field-input" required />
           </label>
         </div>
+        <label class="field-label" id="reminderBirthDateLabel">Actual Date of Birth (optional — calculates turning age)
+          <input type="date" id="reminderBirthDate" class="field-input" />
+        </label>
         <p class="note-photos-hint" id="reminderAgePreview" style="margin-top:-6px;"></p>
         <label class="field-label">Gift idea / note
           <input type="text" id="reminderNote" class="field-input" placeholder="e.g., Loves handmade frames" />
@@ -1096,6 +1099,6 @@
   <!-- Toast -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261221-2"></script>
+  <script src="app.js?v=20261221-3"></script>
 </body>
 </html>

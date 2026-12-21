@@ -272,11 +272,13 @@ function formatOrdinal(num) {
   return `${num}th`;
 }
 
-function getReminderMilestone(isoDate, type = 'Birthday') {
-  if (!isoDate) return { turning: 0, label: '' };
-  const { days, nextYear, originYear } = getNextOccurrenceInfo(isoDate);
-  const turning = nextYear - originYear;
-  if (!originYear || turning < 1 || turning > 130) {
+function getReminderMilestone(isoDate, type = 'Birthday', birthDate = '') {
+  const effectiveDate = isoDate || birthDate;
+  if (!effectiveDate) return { turning: 0, label: '' };
+  const { days, nextYear, originYear: dateYear } = getNextOccurrenceInfo(effectiveDate);
+  const birthYear = birthDate ? Number(birthDate.split('-')[0]) : dateYear;
+  const turning = nextYear - birthYear;
+  if (!birthYear || turning < 1 || turning > 130) {
     return { turning: 0, label: '' };
   }
   if (type === 'Birthday') {
@@ -770,7 +772,7 @@ function renderHome() {
       .map((r, idx) => {
         const dm = getDayMonthParts(r.date);
         const days = getDaysUntilNextOccurrence(r.date);
-        const milestone = getReminderMilestone(r.date, r.type);
+        const milestone = getReminderMilestone(r.date, r.type, r.birthDate);
         const subText = milestone.label ? `${formatCountdown(days)} · ${milestone.label}` : formatCountdown(days);
         return `
           <div class="date-row">
@@ -1125,8 +1127,9 @@ function renderReminders() {
   grid.innerHTML = sorted
     .map((r) => {
       const days = getDaysUntilNextOccurrence(r.date);
-      const milestone = getReminderMilestone(r.date, r.type);
+      const milestone = getReminderMilestone(r.date, r.type, r.birthDate);
       const typeIcon = r.type === 'Birthday' ? '🎂' : r.type === 'Anniversary' ? '♡' : '✦';
+      const dobNote = r.birthDate ? ` · Born ${formatReadableDate(r.birthDate)}` : '';
       return `
         <article class="reminder-card" style="display:flex; flex-direction:column;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
@@ -1134,7 +1137,7 @@ function renderReminders() {
             ${milestone.label ? `<span class="tag-chip">${typeIcon} ${escapeHtml(milestone.label)}</span>` : ''}
           </div>
           <h3 style="font-family:var(--font-display); font-size:20px;">${escapeHtml(r.title)}</h3>
-          <p class="memory-date-sub" style="margin-bottom:8px;">${escapeHtml(r.type)} · ${formatReadableDate(r.date)}</p>
+          <p class="memory-date-sub" style="margin-bottom:8px;">${escapeHtml(r.type)} · ${formatReadableDate(r.date)}${escapeHtml(dobNote)}</p>
           <p class="diary-text" style="margin-bottom:12px;">${escapeHtml(r.note || 'No gift notes added.')}</p>
           <div style="margin-top:auto; display:flex; gap:14px;">
             <button type="button" class="mini-link" data-edit-reminder="${r.id}">Edit</button>
@@ -1417,16 +1420,24 @@ function openJournalPinModal() {
 
 function updateReminderAgePreview() {
   const preview = document.getElementById('reminderAgePreview');
-  const dateVal = document.getElementById('reminderDate').value;
+  const dateEl = document.getElementById('reminderDate');
+  const birthEl = document.getElementById('reminderBirthDate');
   const typeVal = document.getElementById('reminderType').value;
-  if (!dateVal) {
+
+  if (!dateEl.value && birthEl.value) {
+    dateEl.value = birthEl.value;
+  }
+
+  const dateVal = dateEl.value;
+  const birthVal = birthEl.value;
+  if (!dateVal && !birthVal) {
     preview.textContent = typeVal === 'Birthday'
-      ? 'Tip: Enter their birth year to calculate what age they are turning.'
+      ? 'Enter their Actual Date of Birth to calculate the age they are turning.'
       : '';
     return;
   }
-  const milestone = getReminderMilestone(dateVal, typeVal);
-  const days = getDaysUntilNextOccurrence(dateVal);
+  const milestone = getReminderMilestone(dateVal, typeVal, birthVal);
+  const days = getDaysUntilNextOccurrence(dateVal || birthVal);
   if (milestone.label) {
     preview.textContent = `${typeVal === 'Birthday' ? '🎂' : '✦'} ${milestone.label} (${formatCountdown(days)})`;
   } else {
@@ -1437,6 +1448,7 @@ function updateReminderAgePreview() {
 function openCreateReminderModal() {
   document.getElementById('reminderForm').reset();
   document.getElementById('reminderEditId').value = '';
+  document.getElementById('reminderBirthDate').value = '';
   document.getElementById('reminderModalTitle').textContent = 'Add special date';
   updateReminderAgePreview();
   openModal('reminderModal');
@@ -1449,6 +1461,7 @@ function openEditReminderModal(reminderId) {
   document.getElementById('reminderTitle').value = r.title;
   document.getElementById('reminderType').value = r.type || 'Birthday';
   document.getElementById('reminderDate').value = r.date;
+  document.getElementById('reminderBirthDate').value = r.birthDate || '';
   document.getElementById('reminderNote').value = r.note || '';
   document.getElementById('reminderModalTitle').textContent = 'Edit special date';
   updateReminderAgePreview();
@@ -2598,6 +2611,8 @@ function setupEvents() {
   document.getElementById('newReminderBtn').addEventListener('click', openCreateReminderModal);
   document.getElementById('reminderDate').addEventListener('input', updateReminderAgePreview);
   document.getElementById('reminderDate').addEventListener('change', updateReminderAgePreview);
+  document.getElementById('reminderBirthDate').addEventListener('input', updateReminderAgePreview);
+  document.getElementById('reminderBirthDate').addEventListener('change', updateReminderAgePreview);
   document.getElementById('reminderType').addEventListener('change', updateReminderAgePreview);
   document.getElementById('newDocBtn').addEventListener('click', () => {
     document.getElementById('docForm').reset();
@@ -2858,6 +2873,7 @@ function setupEvents() {
       title: document.getElementById('reminderTitle').value.trim(),
       type: document.getElementById('reminderType').value,
       date: document.getElementById('reminderDate').value,
+      birthDate: document.getElementById('reminderBirthDate').value,
       note: document.getElementById('reminderNote').value.trim()
     };
     try {

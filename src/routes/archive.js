@@ -399,15 +399,20 @@ router.delete('/diary/:id', async (req, res, next) => {
 // ---- Reminders ----
 router.post('/reminders', async (req, res, next) => {
   try {
-    const { title, type, date, note } = req.body || {};
+    const { title, type, date, birthDate, note } = req.body || {};
     if (!title || !date) {
       return res.status(400).json({ error: 'Title and date are required.' });
+    }
+    const cleanBirthDate = String(birthDate || '').trim();
+    if (cleanBirthDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanBirthDate)) {
+      return res.status(400).json({ error: 'Invalid date of birth format.' });
     }
     const created = await Reminder.create({
       userId: req.user.id,
       title,
       type: type || 'Birthday',
       date,
+      birthDate: cleanBirthDate,
       note: note || ''
     });
     res.status(201).json({ reminder: formatDoc(created) });
@@ -419,9 +424,13 @@ router.post('/reminders', async (req, res, next) => {
 router.put('/reminders/:id', async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid reminder ID.' });
-    const { title, type, date, note } = req.body || {};
+    const { title, type, date, birthDate, note } = req.body || {};
     if (!title || !date) {
       return res.status(400).json({ error: 'Title and date are required.' });
+    }
+    const cleanBirthDate = String(birthDate || '').trim();
+    if (cleanBirthDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanBirthDate)) {
+      return res.status(400).json({ error: 'Invalid date of birth format.' });
     }
     const updated = await Reminder.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
@@ -430,6 +439,7 @@ router.put('/reminders/:id', async (req, res, next) => {
           title,
           type: type || 'Birthday',
           date,
+          birthDate: cleanBirthDate,
           note: note || ''
         }
       },
