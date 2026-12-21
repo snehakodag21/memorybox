@@ -1581,7 +1581,50 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawKeepsakeCanvas(mem) {
+const KEEPSAKE_THEMES = {
+  classic: {
+    backdrop: '#EFE4D8',
+    card: '#FFFFFF',
+    border: '',
+    mat: '#F5ECE2',
+    title: '#3D2B22',
+    date: '#7C6D63',
+    brand: '#A08C7E'
+  },
+  kraft: {
+    backdrop: '#DFCDBA',
+    card: '#E7D4BE',
+    border: '#CBB295',
+    mat: '#D8C1A6',
+    title: '#3A261B',
+    date: '#6E5342',
+    brand: '#8A6D59'
+  },
+  rose: {
+    backdrop: '#EFE0E1',
+    card: '#FAF0F0',
+    border: '#E5C6C9',
+    mat: '#F2E2E3',
+    title: '#4F2D33',
+    date: '#8A5E66',
+    brand: '#A97B83'
+  },
+  midnight: {
+    backdrop: '#171311',
+    card: '#26201D',
+    border: '#3E342F',
+    mat: '#1B1613',
+    title: '#F6ECE2',
+    date: '#C7B6A6',
+    brand: '#9E8C7D'
+  }
+};
+
+let activeKeepsakeMemory = null;
+let activeKeepsakeTheme = 'classic';
+
+function drawKeepsakeCanvas(mem, themeKey = activeKeepsakeTheme) {
+  const theme = KEEPSAKE_THEMES[themeKey] || KEEPSAKE_THEMES.classic;
   const canvas = document.getElementById('keepsakeCanvas');
   const ctx = canvas.getContext('2d');
   const W = canvas.width;
@@ -1590,18 +1633,27 @@ function drawKeepsakeCanvas(mem) {
 
   const drawFrameAndText = (imgOrNull) => {
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#EFE4D8';
+    ctx.fillStyle = theme.backdrop;
     ctx.fillRect(0, 0, W, H);
 
-    // Polaroid card drop shadow + white frame
+    // Polaroid card drop shadow + themed frame
     ctx.save();
-    ctx.shadowColor = 'rgba(61, 43, 34, 0.20)';
+    ctx.shadowColor = 'rgba(28, 18, 12, 0.24)';
     ctx.shadowBlur = 32;
     ctx.shadowOffsetY = 14;
     drawRoundedRectPath(ctx, 48, 38, 664, 864, 18);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = theme.card;
     ctx.fill();
     ctx.restore();
+
+    if (theme.border) {
+      ctx.save();
+      drawRoundedRectPath(ctx, 48, 38, 664, 864, 18);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Photo window
     const px = 86;
@@ -1611,7 +1663,7 @@ function drawKeepsakeCanvas(mem) {
     ctx.save();
     drawRoundedRectPath(ctx, px, py, pw, ph, 10);
     ctx.clip();
-    ctx.fillStyle = '#F5ECE2';
+    ctx.fillStyle = theme.mat;
     ctx.fillRect(px, py, pw, ph);
     if (imgOrNull) {
       const scale = Math.min(pw / imgOrNull.width, ph / imgOrNull.height);
@@ -1619,7 +1671,7 @@ function drawKeepsakeCanvas(mem) {
       const dh = imgOrNull.height * scale;
       ctx.drawImage(imgOrNull, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh);
     } else {
-      ctx.fillStyle = '#664435';
+      ctx.fillStyle = theme.title;
       ctx.font = 'italic 34px Georgia, serif';
       ctx.textAlign = 'center';
       ctx.fillText('✦ MemoryBox Keepsake', W / 2, py + ph / 2);
@@ -1627,18 +1679,18 @@ function drawKeepsakeCanvas(mem) {
     ctx.restore();
 
     // Handwritten-style serif title + date + brand footer
-    ctx.fillStyle = '#3D2B22';
+    ctx.fillStyle = theme.title;
     ctx.textAlign = 'center';
     ctx.font = 'italic 34px Georgia, serif';
     const rawTitle = (mem.title || 'A cherished moment').trim();
     const titleLine = rawTitle.length > 34 ? `${rawTitle.slice(0, 32)}…` : rawTitle;
     ctx.fillText(`${titleLine} ♡`, W / 2, 745);
 
-    ctx.fillStyle = '#7C6D63';
+    ctx.fillStyle = theme.date;
     ctx.font = '500 20px "DM Sans", sans-serif';
     ctx.fillText(formatReadableDate(mem.date), W / 2, 795);
 
-    ctx.fillStyle = '#A08C7E';
+    ctx.fillStyle = theme.brand;
     ctx.font = 'italic 21px Georgia, serif';
     ctx.fillText('— MemoryBox —', W / 2, 855);
   };
@@ -1659,7 +1711,8 @@ function drawKeepsakeCanvas(mem) {
 function openKeepsakeModal(memoryId) {
   const mem = state.memories.find((m) => m.id === memoryId && !m.isLocked);
   if (!mem) return;
-  drawKeepsakeCanvas(mem);
+  activeKeepsakeMemory = mem;
+  drawKeepsakeCanvas(mem, activeKeepsakeTheme);
   openModal('keepsakeModal');
 }
 
@@ -3114,7 +3167,19 @@ function setupEvents() {
     showToast('Vintage photo added to your memory!');
   });
 
-  // Polaroid Keepsake PNG download
+  // Polaroid Keepsake theme switcher & PNG download
+  document.querySelectorAll('[data-keepsake-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeKeepsakeTheme = btn.dataset.keepsakeTheme || 'classic';
+      document.querySelectorAll('[data-keepsake-theme]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      if (activeKeepsakeMemory) {
+        drawKeepsakeCanvas(activeKeepsakeMemory, activeKeepsakeTheme);
+      }
+    });
+  });
+
   document.getElementById('downloadKeepsakePngBtn').addEventListener('click', () => {
     const canvas = document.getElementById('keepsakeCanvas');
     try {

@@ -3223,3 +3223,21 @@ body.dark-theme .polaroid-taped {
 body.dark-theme .boot-splash-logo {
   mix-blend-mode: normal;
 }
+
+/* Custom Polaroid Keepsake Frame Swatches */
+.keepsake-theme-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.keepsake-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(61, 43, 34, 0.25);
+  display: inline-block;
+  flex-shrink: 0;
+}
