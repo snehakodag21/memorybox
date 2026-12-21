@@ -757,7 +757,7 @@ function renderMemoryFilterOptions() {
   if (prevAlbum) albumSelect.value = prevAlbum;
 }
 
-function renderMemories() {
+function getFilteredMemories() {
   const query = (
     document.getElementById('memorySearchInput').value.trim() ||
     document.getElementById('globalSearchInput').value.trim()
@@ -766,16 +766,7 @@ function renderMemories() {
   const person = document.getElementById('memoryPersonFilter').value;
   const exactDate = document.getElementById('memoryDateFilter').value;
 
-  const albumBanner = document.getElementById('activeAlbumBanner');
-  if (activeAlbumId) {
-    const alb = state.albums.find((a) => a.id === activeAlbumId);
-    albumBanner.classList.remove('hidden');
-    document.getElementById('activeAlbumName').textContent = alb ? alb.name : 'Album';
-  } else {
-    albumBanner.classList.add('hidden');
-  }
-
-  const filtered = state.memories
+  return state.memories
     .filter((m) => {
       if (m.unlockDate) return false;
       if (activeAlbumId && m.albumId !== activeAlbumId) return false;
@@ -792,6 +783,19 @@ function renderMemories() {
       return true;
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function renderMemories() {
+  const albumBanner = document.getElementById('activeAlbumBanner');
+  if (activeAlbumId) {
+    const alb = state.albums.find((a) => a.id === activeAlbumId);
+    albumBanner.classList.remove('hidden');
+    document.getElementById('activeAlbumName').textContent = alb ? alb.name : 'Album';
+  } else {
+    albumBanner.classList.add('hidden');
+  }
+
+  const filtered = getFilteredMemories();
 
   const grid = document.getElementById('memoriesGrid');
   if (filtered.length === 0) {
@@ -838,8 +842,9 @@ function renderAlbums() {
             </h3>
             <p class="memory-date-sub" style="margin-bottom:8px;">${count} ${count === 1 ? 'Memory' : 'Memories'}</p>
             <p class="album-desc">${escapeHtml(alb.description || 'Curated memory collection.')}</p>
-            <div style="display:flex; gap:8px;">
-              <button type="button" class="pill-outline-btn" style="flex:1; justify-content:center;" data-open-album="${alb.id}">Open album</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="pill-outline-btn" style="flex:1; justify-content:center;" data-open-album="${alb.id}">Open</button>
+              <button type="button" class="pill-outline-btn" data-play-album-movie="${alb.id}" title="Play Album Movie">🎞 Movie</button>
               <button type="button" class="pill-outline-btn" data-delete-album="${alb.id}">Delete</button>
             </div>
           </div>
@@ -1593,6 +1598,225 @@ function openMemoryJar() {
   }
 }
 
+const movieState = {
+  slides: [],
+  index: 0,
+  label: 'MEMORY MOVIE',
+  playing: true,
+  muted: false,
+  durationMs: 5000,
+  progTimerId: null,
+  slideStartTs: 0,
+  elapsedPausedMs: 0,
+  customObjectUrl: '',
+  audioSrc: '',
+  audioCtx: null,
+  masterGain: null,
+  ambientTimerId: null,
+  chordStep: 0
+};
+
+// Warm nostalgic progression (Cadd9 -> G/B -> Am7 -> Fmaj7)
+const AMBIENT_CHORDS = [
+  [261.63, 329.63, 392.0, 587.33],
+  [246.94, 392.0, 493.88, 587.33],
+  [220.0, 329.63, 392.0, 523.25],
+  [174.61, 261.63, 329.63, 440.0]
+];
+
+function playAmbientChordStep() {
+  if (!movieState.audioCtx || !movieState.masterGain || movieState.muted || !movieState.playing) return;
+  const ctx = movieState.audioCtx;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  const freqs = AMBIENT_CHORDS[movieState.chordStep % AMBIENT_CHORDS.length];
+  movieState.chordStep += 1;
+
+  const now = ctx.currentTime;
+  freqs.forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const noteGain = ctx.createGain();
+    osc.type = idx === 0 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+
+    const startAt = now + idx * 0.14;
+    noteGain.gain.setValueAtTime(0.0001, startAt);
+    noteGain.gain.exponentialRampToValueAtTime(idx === 0 ? 0.08 : 0.055, startAt + 0.25);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 3.4);
+
+    osc.connect(noteGain);
+    noteGain.connect(movieState.masterGain);
+    osc.start(startAt);
+    osc.stop(startAt + 3.5);
+  });
+}
+
+function stopMovieMusic() {
+  const audioEl = document.getElementById('movieAudioEl');
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.removeAttribute('src');
+    audioEl.load();
+  }
+  if (movieState.ambientTimerId) {
+    clearInterval(movieState.ambientTimerId);
+    movieState.ambientTimerId = null;
+  }
+  if (movieState.audioCtx) {
+    movieState.audioCtx.close().catch(() => {});
+    movieState.audioCtx = null;
+    movieState.masterGain = null;
+  }
+}
+
+function startMovieMusic() {
+  stopMovieMusic();
+  if (movieState.muted || !movieState.playing) return;
+
+  if (movieState.audioSrc) {
+    const audioEl = document.getElementById('movieAudioEl');
+    audioEl.src = movieState.audioSrc;
+    audioEl.volume = 0.75;
+    audioEl.play().catch(() => {});
+    return;
+  }
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 950;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.65;
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    movieState.audioCtx = ctx;
+    movieState.masterGain = filter;
+    movieState.chordStep = 0;
+    playAmbientChordStep();
+    movieState.ambientTimerId = setInterval(playAmbientChordStep, 3200);
+  } catch {
+    // Ignore if browser blocks audio context
+  }
+}
+
+function updateMovieMusicToggleUi() {
+  document.getElementById('movieMuteBtn').textContent = movieState.muted ? '🔇 Muted' : '🔊 Music On';
+  document.getElementById('moviePlayPauseBtn').textContent = movieState.playing ? '⏸' : '▶';
+}
+
+function renderMovieProgressBars(pctCurrent = 0) {
+  const wrap = document.getElementById('movieProgressBars');
+  wrap.innerHTML = movieState.slides
+    .map((_, i) => {
+      const cls = i < movieState.index ? 'movie-prog-seg done' : 'movie-prog-seg';
+      const fillWidth = i === movieState.index ? `${pctCurrent}%` : i < movieState.index ? '100%' : '0%';
+      return `<div class="${cls}"><div class="movie-prog-fill" style="width:${fillWidth};"></div></div>`;
+    })
+    .join('');
+}
+
+function restartMovieTick() {
+  if (movieState.progTimerId) {
+    clearInterval(movieState.progTimerId);
+    movieState.progTimerId = null;
+  }
+  if (!movieState.playing || movieState.slides.length === 0) return;
+
+  movieState.slideStartTs = Date.now() - movieState.elapsedPausedMs;
+  movieState.progTimerId = setInterval(() => {
+    if (!movieState.playing) return;
+    const elapsed = Date.now() - movieState.slideStartTs;
+    const pct = Math.min(100, (elapsed / movieState.durationMs) * 100);
+    const activeFill = document.querySelectorAll('#movieProgressBars .movie-prog-fill')[movieState.index];
+    if (activeFill) activeFill.style.width = `${pct}%`;
+
+    if (elapsed >= movieState.durationMs) {
+      movieState.elapsedPausedMs = 0;
+      movieState.index = (movieState.index + 1) % movieState.slides.length;
+      renderMovieSlide();
+    }
+  }, 60);
+}
+
+function renderMovieSlide() {
+  const mem = movieState.slides[movieState.index];
+  if (!mem) return;
+
+  document.getElementById('movieCollectionLabel').textContent = movieState.label;
+  document.getElementById('movieCounter').textContent = `${movieState.index + 1} / ${movieState.slides.length}`;
+  document.getElementById('movieSlideMeta').textContent = `${(mem.category || 'Memory').toUpperCase()} · ${formatReadableDate(mem.date)}`;
+  document.getElementById('movieSlideTitle').textContent = mem.title;
+  document.getElementById('movieSlideStory').textContent = mem.story;
+
+  const imgEl = document.getElementById('movieSlideImg');
+  const fallbackEl = document.getElementById('movieTextFallback');
+  const src = getMemoryAllPhotos(mem)[0] || '';
+
+  if (src) {
+    imgEl.src = src;
+    imgEl.classList.remove('hidden');
+    fallbackEl.classList.add('hidden');
+    imgEl.style.animation = 'none';
+    void imgEl.offsetWidth;
+    imgEl.style.animation = '';
+  } else {
+    imgEl.removeAttribute('src');
+    imgEl.classList.add('hidden');
+    fallbackEl.textContent = mem.title.slice(0, 1).toUpperCase() || '✦';
+    fallbackEl.classList.remove('hidden');
+  }
+
+  const polaroid = document.getElementById('moviePolaroidFrame');
+  polaroid.style.animation = 'none';
+  void polaroid.offsetWidth;
+  polaroid.style.animation = '';
+
+  movieState.elapsedPausedMs = 0;
+  renderMovieProgressBars(0);
+  restartMovieTick();
+}
+
+function openMemoryMovie(memoriesList, titleLabel = 'MEMORY MOVIE') {
+  const slides = (memoriesList || []).filter((m) => !m.unlockDate && !m.isLocked);
+  if (slides.length === 0) {
+    return showToast('Save at least one memory first to play a Memory Movie!');
+  }
+
+  movieState.slides = slides;
+  movieState.index = 0;
+  movieState.label = titleLabel.toUpperCase();
+  movieState.playing = true;
+  movieState.elapsedPausedMs = 0;
+  movieState.durationMs = Number(document.getElementById('movieSpeedSelect').value) || 5000;
+
+  // Prefer custom chosen MP3, else first direct audio song from the selected memories, else built-in chimes
+  if (!movieState.customObjectUrl) {
+    const songMem = slides.find((m) => parsePlayableSong(m.songUrl)?.type === 'audio');
+    movieState.audioSrc = songMem ? parsePlayableSong(songMem.songUrl).safeUrl : '';
+  }
+
+  document.getElementById('memoryMovieOverlay').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  updateMovieMusicToggleUi();
+  renderMovieSlide();
+  startMovieMusic();
+}
+
+function closeMemoryMovie() {
+  if (movieState.progTimerId) {
+    clearInterval(movieState.progTimerId);
+    movieState.progTimerId = null;
+  }
+  stopMovieMusic();
+  document.getElementById('memoryMovieOverlay').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
 function openMemoryDetail(memoryId) {
   stopMemoryMediaPlayback();
   const mem = state.memories.find((m) => m.id === memoryId);
@@ -1869,6 +2093,9 @@ function setupEvents() {
   // Support browser / phone Back & Forward buttons cleanly
   window.addEventListener('popstate', (e) => {
     stopMemoryMediaPlayback();
+    if (!document.getElementById('memoryMovieOverlay').classList.contains('hidden')) {
+      closeMemoryMovie();
+    }
     document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((el) => {
       el.classList.add('hidden');
     });
@@ -1906,8 +2133,17 @@ function setupEvents() {
     }
   });
 
-  // Open creation modals & Memory Jar
+  // Open creation modals, Memory Jar & Movie triggers
   document.getElementById('memoryJarBtn').addEventListener('click', openMemoryJar);
+  document.getElementById('homeMovieBtn').addEventListener('click', () => {
+    const list = state.memories.filter((m) => !m.unlockDate && !m.isLocked);
+    openMemoryMovie(list, 'MEMORYBOX HIGHLIGHTS');
+  });
+  document.getElementById('memoriesMovieBtn').addEventListener('click', () => {
+    const list = getFilteredMemories();
+    const alb = activeAlbumId ? state.albums.find((a) => a.id === activeAlbumId) : null;
+    openMemoryMovie(list, alb ? `ALBUM · ${alb.name}` : 'MY MEMORIES MOVIE');
+  });
   document.getElementById('memoryJarAnotherBtn').addEventListener('click', openMemoryJar);
   document.getElementById('memoryJarOpenBtn').addEventListener('click', () => {
     if (!currentJarMemoryId) return;
@@ -2469,6 +2705,71 @@ function setupEvents() {
     }
   });
 
+  // Memory Movie Maker controls & keyboard shortcuts
+  const movieOverlay = document.getElementById('memoryMovieOverlay');
+  document.getElementById('movieCloseBtn').addEventListener('click', closeMemoryMovie);
+  document.getElementById('moviePrevBtn').addEventListener('click', () => {
+    if (movieState.slides.length === 0) return;
+    movieState.index = (movieState.index - 1 + movieState.slides.length) % movieState.slides.length;
+    renderMovieSlide();
+  });
+  document.getElementById('movieNextBtn').addEventListener('click', () => {
+    if (movieState.slides.length === 0) return;
+    movieState.index = (movieState.index + 1) % movieState.slides.length;
+    renderMovieSlide();
+  });
+  document.getElementById('moviePlayPauseBtn').addEventListener('click', () => {
+    movieState.playing = !movieState.playing;
+    if (movieState.playing) {
+      restartMovieTick();
+      startMovieMusic();
+    } else {
+      movieState.elapsedPausedMs = Date.now() - movieState.slideStartTs;
+      if (movieState.progTimerId) clearInterval(movieState.progTimerId);
+      stopMovieMusic();
+    }
+    updateMovieMusicToggleUi();
+  });
+  document.getElementById('movieMuteBtn').addEventListener('click', () => {
+    movieState.muted = !movieState.muted;
+    if (movieState.muted) {
+      stopMovieMusic();
+    } else {
+      startMovieMusic();
+    }
+    updateMovieMusicToggleUi();
+  });
+  document.getElementById('movieSpeedSelect').addEventListener('change', (e) => {
+    movieState.durationMs = Number(e.target.value) || 5000;
+    movieState.elapsedPausedMs = 0;
+    restartMovieTick();
+  });
+  document.getElementById('moviePickMusicBtn').addEventListener('click', () => {
+    document.getElementById('movieMusicFile').click();
+  });
+  document.getElementById('movieMusicFile').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (movieState.customObjectUrl) URL.revokeObjectURL(movieState.customObjectUrl);
+    movieState.customObjectUrl = URL.createObjectURL(file);
+    movieState.audioSrc = movieState.customObjectUrl;
+    movieState.muted = false;
+    updateMovieMusicToggleUi();
+    startMovieMusic();
+    showToast(`Playing movie song: ${file.name}`);
+    e.target.value = '';
+  });
+  document.addEventListener('keydown', (e) => {
+    if (movieOverlay.classList.contains('hidden')) return;
+    if (e.key === 'Escape') closeMemoryMovie();
+    if (e.key === ' ') {
+      e.preventDefault();
+      document.getElementById('moviePlayPauseBtn').click();
+    }
+    if (e.key === 'ArrowLeft') document.getElementById('moviePrevBtn').click();
+    if (e.key === 'ArrowRight') document.getElementById('movieNextBtn').click();
+  });
+
   // Polaroid Keepsake PNG download
   document.getElementById('downloadKeepsakePngBtn').addEventListener('click', () => {
     const canvas = document.getElementById('keepsakeCanvas');
@@ -2595,6 +2896,16 @@ function setupEvents() {
       activeAlbumId = openAlbBtn.dataset.openAlbum;
       switchView('memories');
       return;
+    }
+
+    const playAlbMovieBtn = e.target.closest('[data-play-album-movie]');
+    if (playAlbMovieBtn) {
+      const albId = playAlbMovieBtn.dataset.playAlbumMovie;
+      const alb = state.albums.find((a) => a.id === albId);
+      const albMems = state.memories
+        .filter((m) => m.albumId === albId && !m.unlockDate && !m.isLocked)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      return openMemoryMovie(albMems, alb ? `ALBUM · ${alb.name}` : 'ALBUM MOVIE');
     }
 
     const delAlbBtn = e.target.closest('[data-delete-album]');

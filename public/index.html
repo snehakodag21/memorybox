@@ -231,6 +231,7 @@
                 <h3 class="section-serif-title">Recent Memories <span style="color:var(--rose-deep);">♡</span></h3>
               </div>
               <div class="section-head-actions">
+                <button type="button" class="pill-outline-btn" id="homeMovieBtn">🎞 Play Movie</button>
                 <button type="button" class="pill-outline-btn" id="homeFavFilterBtn">♡ Favourites</button>
                 <button type="button" class="text-action-link" data-jump-view="memories">View All →</button>
               </div>
@@ -276,7 +277,10 @@
               <p class="eyebrow-muted">YOUR ARCHIVE</p>
               <h2 class="section-serif-title">All saved memories</h2>
             </div>
-            <button type="button" class="btn-plum btn-pill" id="memoriesAddBtn">+ Add a memory</button>
+            <div class="subpage-actions">
+              <button type="button" class="pill-outline-btn" id="memoriesMovieBtn">🎞 Play Movie</button>
+              <button type="button" class="btn-plum btn-pill" id="memoriesAddBtn">+ Add a memory</button>
+            </div>
           </div>
 
           <div class="filter-bar">
@@ -981,6 +985,47 @@
         <button type="button" class="btn-outline-rect" id="memoryJarAnotherBtn">✨ Pick another</button>
         <button type="button" class="btn-plum-rect" id="memoryJarOpenBtn">Open Memory →</button>
       </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN MEMORY MOVIE MAKER OVERLAY -->
+  <div class="movie-overlay hidden" id="memoryMovieOverlay" role="dialog" aria-modal="true" aria-label="Memory Movie Player">
+    <div class="movie-progress-bars" id="movieProgressBars"></div>
+    <div class="movie-topbar">
+      <div>
+        <p class="movie-eyebrow" id="movieCollectionLabel">MEMORY MOVIE</p>
+        <span class="movie-counter" id="movieCounter">1 / 1</span>
+      </div>
+      <button type="button" class="lightbox-close-btn" id="movieCloseBtn" aria-label="Close movie">✕</button>
+    </div>
+
+    <div class="movie-stage">
+      <div class="movie-polaroid" id="moviePolaroidFrame">
+        <div class="movie-photo-wrap">
+          <img id="movieSlideImg" src="" alt="Memory slide" />
+          <div class="movie-text-fallback hidden" id="movieTextFallback">✦</div>
+        </div>
+        <div class="movie-caption-box">
+          <p class="movie-slide-meta" id="movieSlideMeta"></p>
+          <h3 class="movie-slide-title" id="movieSlideTitle"></h3>
+          <p class="movie-slide-story" id="movieSlideStory"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="movie-controls-bar">
+      <button type="button" class="movie-ctrl-btn" id="moviePrevBtn" aria-label="Previous slide">‹</button>
+      <button type="button" class="movie-ctrl-btn primary" id="moviePlayPauseBtn" aria-label="Pause or play">⏸</button>
+      <button type="button" class="movie-ctrl-btn" id="movieNextBtn" aria-label="Next slide">›</button>
+      <button type="button" class="movie-pill-btn" id="movieMuteBtn">🔊 Music On</button>
+      <select id="movieSpeedSelect" class="movie-speed-select" aria-label="Slide duration">
+        <option value="3500">3.5s</option>
+        <option value="5000" selected>5s</option>
+        <option value="8000">8s</option>
+      </select>
+      <button type="button" class="movie-pill-btn" id="moviePickMusicBtn">🎵 Choose MP3</button>
+      <input type="file" id="movieMusicFile" accept="audio/*" class="hidden" />
+      <audio id="movieAudioEl" loop class="hidden"></audio>
     </div>
   </div>
 
