@@ -212,6 +212,7 @@
             </div>
             <div class="hero-right-actions">
               <span class="date-pill-badge" id="todayDateLabel"></span>
+              <button type="button" class="pill-outline-btn memory-jar-btn" id="memoryJarBtn">✨ Memory Jar</button>
               <button type="button" class="btn-plum btn-pill" id="quickMemoryBtn">+ Add a memory</button>
             </div>
           </section>
@@ -961,6 +962,24 @@
       <div class="modal-actions-row">
         <button type="button" class="btn-outline-rect" data-close-modal="keepsakeModal">Close</button>
         <button type="button" class="btn-plum-rect" id="downloadKeepsakePngBtn">⬇ Download Keepsake</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SURPRISE MEMORY JAR -->
+  <div class="modal-backdrop hidden" id="memoryJarModal">
+    <div class="modal-card modal-reference memory-jar-modal-card">
+      <div class="modal-head-ref" style="margin-bottom:14px;">
+        <div>
+          <p class="eyebrow-rose">SURPRISE MEMORY JAR ✨</p>
+          <h3 class="modal-serif-title">A little smile for today</h3>
+        </div>
+        <button type="button" class="round-close-btn" data-close-modal="memoryJarModal" aria-label="Close">✕</button>
+      </div>
+      <div id="memoryJarBody" class="memory-jar-body"></div>
+      <div class="modal-actions-row">
+        <button type="button" class="btn-outline-rect" id="memoryJarAnotherBtn">✨ Pick another</button>
+        <button type="button" class="btn-plum-rect" id="memoryJarOpenBtn">Open Memory →</button>
       </div>
     </div>
   </div>

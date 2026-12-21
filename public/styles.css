@@ -2843,3 +2843,63 @@ body.dark-theme .polaroid-taped {
   pointer-events: none;
   border: none;
 }
+
+/* Surprise Memory Jar */
+.memory-jar-btn {
+  background: var(--sand-quote);
+  border-color: #D7C3B0;
+  color: var(--ink);
+}
+
+.memory-jar-btn:hover {
+  border-color: var(--plum);
+  transform: translateY(-1px);
+}
+
+@keyframes jarWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+  75% { transform: rotate(-3deg); }
+}
+
+.jar-shaking {
+  animation: jarWiggle 0.35s ease;
+}
+
+.memory-jar-modal-card {
+  max-width: 480px;
+}
+
+.memory-jar-slip {
+  background: var(--sand-quote);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px;
+}
+
+.memory-jar-slip img {
+  width: 100%;
+  height: 210px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  display: block;
+}
+
+.memory-jar-slip h4 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--ink);
+  margin: 4px 0 6px;
+}
+
+.memory-jar-slip p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

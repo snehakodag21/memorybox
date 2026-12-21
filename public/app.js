@@ -1546,6 +1546,53 @@ function parsePlayableSong(rawUrl) {
   return { type: 'audio', safeUrl };
 }
 
+let currentJarMemoryId = null;
+
+function pickRandomJarMemory() {
+  const pool = state.memories.filter((m) => !m.unlockDate && !m.isLocked);
+  if (pool.length === 0) return null;
+  const candidates = pool.length > 1 && currentJarMemoryId
+    ? pool.filter((m) => m.id !== currentJarMemoryId)
+    : pool;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function renderMemoryJarSlip(mem) {
+  currentJarMemoryId = mem.id;
+  const body = document.getElementById('memoryJarBody');
+  const coverSrc = mem.photo || (Array.isArray(mem.photos) && mem.photos[0]) || '';
+  const photoHtml = coverSrc
+    ? `<img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(mem.title)}" />`
+    : '';
+
+  body.innerHTML = `
+    <div class="memory-jar-slip jar-shaking">
+      ${photoHtml}
+      <p class="eyebrow-warm" style="margin-bottom:2px;">${escapeHtml((mem.category || 'Memory').toUpperCase())} · ${formatReadableDate(mem.date)}</p>
+      <h4>${escapeHtml(mem.title)}</h4>
+      <p>${escapeHtml(mem.story)}</p>
+    </div>
+  `;
+}
+
+function openMemoryJar() {
+  const chosen = pickRandomJarMemory();
+  if (!chosen) {
+    return showToast('Save your first memory to fill your Memory Jar ✨');
+  }
+  const jarBtn = document.getElementById('memoryJarBtn');
+  if (jarBtn) {
+    jarBtn.classList.remove('jar-shaking');
+    void jarBtn.offsetWidth;
+    jarBtn.classList.add('jar-shaking');
+  }
+  renderMemoryJarSlip(chosen);
+  const modal = document.getElementById('memoryJarModal');
+  if (modal.classList.contains('hidden')) {
+    openModal('memoryJarModal');
+  }
+}
+
 function openMemoryDetail(memoryId) {
   stopMemoryMediaPlayback();
   const mem = state.memories.find((m) => m.id === memoryId);
@@ -1859,7 +1906,14 @@ function setupEvents() {
     }
   });
 
-  // Open creation modals
+  // Open creation modals & Memory Jar
+  document.getElementById('memoryJarBtn').addEventListener('click', openMemoryJar);
+  document.getElementById('memoryJarAnotherBtn').addEventListener('click', openMemoryJar);
+  document.getElementById('memoryJarOpenBtn').addEventListener('click', () => {
+    if (!currentJarMemoryId) return;
+    document.getElementById('memoryJarModal').classList.add('hidden');
+    openMemoryDetail(currentJarMemoryId);
+  });
   document.getElementById('quickMemoryBtn').addEventListener('click', () => openCreateMemoryModal(false));
   document.getElementById('memoriesAddBtn').addEventListener('click', () => openCreateMemoryModal(false));
   document.getElementById('newCapsuleBtn').addEventListener('click', () => openCreateMemoryModal(true));
