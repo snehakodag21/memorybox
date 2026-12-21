@@ -1102,7 +1102,10 @@ function renderDiary() {
             <strong style="font-size:12px; color:var(--muted);">${formatReadableDate(d.date)}</strong>
             <span class="tag-chip">${escapeHtml(d.mood)}</span>
           </div>
-          <button type="button" class="mini-link danger" data-delete-diary="${d.id}">Delete</button>
+          <div style="display:flex; gap:12px;">
+            <button type="button" class="mini-link" data-edit-diary="${d.id}">Edit</button>
+            <button type="button" class="mini-link danger" data-delete-diary="${d.id}">Delete</button>
+          </div>
         </div>
         <h3 class="diary-title">${escapeHtml(d.title)}</h3>
         <p class="diary-text">${escapeHtml(d.content)}</p>
@@ -1466,6 +1469,40 @@ function openEditReminderModal(reminderId) {
   document.getElementById('reminderModalTitle').textContent = 'Edit special date';
   updateReminderAgePreview();
   openModal('reminderModal');
+}
+
+function openCreateDiaryModal(prefillTitle = '') {
+  document.getElementById('diaryForm').reset();
+  document.getElementById('diaryEditId').value = '';
+  document.getElementById('diaryDate').value = getTodayParts().iso;
+  if (prefillTitle) {
+    document.getElementById('diaryTitle').value = prefillTitle;
+  }
+  pendingDiaryPhotos = [];
+  pendingDiaryVideoUrl = '';
+  renderDiaryPhotosPreview();
+  setVideoPreview('diary', '');
+  document.getElementById('diaryModalTitle').textContent = 'New journal entry';
+  openModal('diaryModal');
+}
+
+function openEditDiaryModal(entryId) {
+  if (state.journalLocked) {
+    return showToast('Unlock your journal first.');
+  }
+  const d = state.diary.find((item) => item.id === entryId);
+  if (!d) return;
+  document.getElementById('diaryEditId').value = d.id;
+  document.getElementById('diaryDate').value = d.date;
+  document.getElementById('diaryMood').value = d.mood || 'Grateful';
+  document.getElementById('diaryTitle').value = d.title;
+  document.getElementById('diaryContent').value = d.content;
+  pendingDiaryPhotos = Array.isArray(d.photos) ? [...d.photos] : [];
+  pendingDiaryVideoUrl = d.video || '';
+  renderDiaryPhotosPreview();
+  setVideoPreview('diary', pendingDiaryVideoUrl);
+  document.getElementById('diaryModalTitle').textContent = 'Edit journal entry';
+  openModal('diaryModal');
 }
 
 function openCreateMemoryModal(defaultCapsuleMode = false) {
@@ -2496,15 +2533,7 @@ function setupEvents() {
   document.getElementById('memoriesAddBtn').addEventListener('click', () => openCreateMemoryModal(false));
   document.getElementById('newCapsuleBtn').addEventListener('click', () => openCreateMemoryModal(true));
 
-  document.getElementById('newDiaryBtn').addEventListener('click', () => {
-    document.getElementById('diaryForm').reset();
-    document.getElementById('diaryDate').value = getTodayParts().iso;
-    pendingDiaryPhotos = [];
-    pendingDiaryVideoUrl = '';
-    renderDiaryPhotosPreview();
-    setVideoPreview('diary', '');
-    openModal('diaryModal');
-  });
+  document.getElementById('newDiaryBtn').addEventListener('click', () => openCreateDiaryModal());
 
   // Journal Lock & PIN Controls
   document.getElementById('setupJournalPinBtn').addEventListener('click', openJournalPinModal);
@@ -2889,30 +2918,41 @@ function setupEvents() {
     }
   });
 
-  // Diary submit
+  // Diary submit (Create & Edit)
   document.getElementById('diaryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (activeVideoUploads > 0) {
       return showToast('Please wait for your video clip to finish uploading.');
     }
+    const editId = document.getElementById('diaryEditId').value;
+    const payload = {
+      date: document.getElementById('diaryDate').value,
+      mood: document.getElementById('diaryMood').value,
+      title: document.getElementById('diaryTitle').value.trim(),
+      content: document.getElementById('diaryContent').value.trim(),
+      photos: pendingDiaryPhotos,
+      video: pendingDiaryVideoUrl
+    };
     try {
-      const { entry } = await apiRequest('/api/diary', {
-        method: 'POST',
-        body: {
-          date: document.getElementById('diaryDate').value,
-          mood: document.getElementById('diaryMood').value,
-          title: document.getElementById('diaryTitle').value.trim(),
-          content: document.getElementById('diaryContent').value.trim(),
-          photos: pendingDiaryPhotos,
-          video: pendingDiaryVideoUrl
-        }
-      });
-      state.diary.unshift(entry);
+      if (editId) {
+        const { entry } = await apiRequest(`/api/diary/${editId}`, {
+          method: 'PUT',
+          body: payload
+        });
+        state.diary = state.diary.map((d) => (d.id === editId ? entry : d));
+        showToast('Journal entry updated.');
+      } else {
+        const { entry } = await apiRequest('/api/diary', {
+          method: 'POST',
+          body: payload
+        });
+        state.diary.unshift(entry);
+        showToast('Journal entry saved.');
+      }
       pendingDiaryPhotos = [];
       pendingDiaryVideoUrl = '';
       closeModal('diaryModal');
       renderAll();
-      showToast('Journal entry saved.');
     } catch (err) {
       showToast(err.message);
     }
@@ -3207,14 +3247,7 @@ function setupEvents() {
 
     const promptBtn = e.target.closest('[data-journal-prompt]');
     if (promptBtn) {
-      document.getElementById('diaryForm').reset();
-      document.getElementById('diaryDate').value = getTodayParts().iso;
-      document.getElementById('diaryTitle').value = promptBtn.dataset.journalPrompt || '';
-      pendingDiaryPhotos = [];
-      pendingDiaryVideoUrl = '';
-      renderDiaryPhotosPreview();
-      setVideoPreview('diary', '');
-      openModal('diaryModal');
+      openCreateDiaryModal(promptBtn.dataset.journalPrompt || '');
       setTimeout(() => document.getElementById('diaryContent').focus(), 40);
       return;
     }
@@ -3338,6 +3371,11 @@ function setupEvents() {
       const target = document.getElementById(jumpYearBtn.dataset.jumpYear);
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
+    }
+
+    const editDiaBtn = e.target.closest('[data-edit-diary]');
+    if (editDiaBtn) {
+      return openEditDiaryModal(editDiaBtn.dataset.editDiary);
     }
 
     const delDiaBtn = e.target.closest('[data-delete-diary]');

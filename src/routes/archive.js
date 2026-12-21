@@ -384,6 +384,43 @@ router.post('/diary', async (req, res, next) => {
   }
 });
 
+router.put('/diary/:id', async (req, res, next) => {
+  try {
+    if (!(await ensureJournalUnlocked(req, res))) return;
+    if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid entry ID.' });
+    const { date, mood, title, content, photos, video } = req.body || {};
+    if (!date || !title || !content) {
+      return res.status(400).json({ error: 'Date, title, and content are required.' });
+    }
+    let cleanVideo = '';
+    if (typeof video === 'string') {
+      try {
+        cleanVideo = sanitizeVideoUrl(video);
+      } catch (e) {
+        return res.status(400).json({ error: e.message });
+      }
+    }
+    const updated = await DiaryEntry.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      {
+        $set: {
+          date,
+          mood: mood || 'Grateful',
+          title,
+          content,
+          photos: Array.isArray(photos) ? sanitizePhotosArray(photos) : [],
+          video: cleanVideo
+        }
+      },
+      { new: true, runValidators: true }
+    );
+    if (!updated) return res.status(404).json({ error: 'Diary entry not found.' });
+    res.json({ entry: formatDoc(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/diary/:id', async (req, res, next) => {
   try {
     if (!(await ensureJournalUnlocked(req, res))) return;

@@ -722,10 +722,11 @@
       <div class="modal-head-ref">
         <div>
           <p class="eyebrow-rose">PRIVATE REFLECTION</p>
-          <h3 class="modal-serif-title">New journal entry</h3>
+          <h3 class="modal-serif-title" id="diaryModalTitle">New journal entry</h3>
         </div>
         <button type="button" class="round-close-btn" data-close-modal="diaryModal" aria-label="Close">✕</button>
       </div>
+      <input type="hidden" id="diaryEditId" />
       <div class="modal-fields">
         <div class="form-row-2">
           <label class="field-label">Date *
@@ -1113,6 +1114,6 @@
   <!-- Toast -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261221-4"></script>
+  <script src="app.js?v=20261221-5"></script>
 </body>
 </html>
