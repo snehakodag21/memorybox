@@ -770,16 +770,17 @@
     </form>
   </div>
 
-  <!-- MODAL: ADD SPECIAL DATE -->
+  <!-- MODAL: ADD / EDIT SPECIAL DATE -->
   <div class="modal-backdrop hidden" id="reminderModal">
     <form id="reminderForm" class="modal-card modal-reference">
       <div class="modal-head-ref">
         <div>
           <p class="eyebrow-rose">KEEP CLOSE</p>
-          <h3 class="modal-serif-title">Add special date</h3>
+          <h3 class="modal-serif-title" id="reminderModalTitle">Add special date</h3>
         </div>
         <button type="button" class="round-close-btn" data-close-modal="reminderModal" aria-label="Close">✕</button>
       </div>
+      <input type="hidden" id="reminderEditId" />
       <div class="modal-fields">
         <label class="field-label">Person or event *
           <input type="text" id="reminderTitle" class="field-input" required placeholder="e.g., A best friend's birthday" />
@@ -792,10 +793,11 @@
               <option value="Special Event">Special Event</option>
             </select>
           </label>
-          <label class="field-label">Date *
+          <label class="field-label">Birthdate / Date *
             <input type="date" id="reminderDate" class="field-input" required />
           </label>
         </div>
+        <p class="note-photos-hint" id="reminderAgePreview" style="margin-top:-6px;"></p>
         <label class="field-label">Gift idea / note
           <input type="text" id="reminderNote" class="field-input" placeholder="e.g., Loves handmade frames" />
         </label>
@@ -1094,6 +1096,6 @@
   <!-- Toast -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261221"></script>
+  <script src="app.js?v=20261221-2"></script>
 </body>
 </html>

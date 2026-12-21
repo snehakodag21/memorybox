@@ -416,6 +416,32 @@ router.post('/reminders', async (req, res, next) => {
   }
 });
 
+router.put('/reminders/:id', async (req, res, next) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid reminder ID.' });
+    const { title, type, date, note } = req.body || {};
+    if (!title || !date) {
+      return res.status(400).json({ error: 'Title and date are required.' });
+    }
+    const updated = await Reminder.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      {
+        $set: {
+          title,
+          type: type || 'Birthday',
+          date,
+          note: note || ''
+        }
+      },
+      { new: true, runValidators: true }
+    );
+    if (!updated) return res.status(404).json({ error: 'Reminder not found.' });
+    res.json({ reminder: formatDoc(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/reminders/:id', async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid reminder ID.' });

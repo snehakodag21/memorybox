@@ -243,16 +243,58 @@ function getOnThisDayMemories() {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function getDaysUntilNextOccurrence(isoDate) {
-  if (!isoDate) return 999;
-  const [, month, day] = isoDate.split('-').map(Number);
+function getNextOccurrenceInfo(isoDate) {
+  if (!isoDate) return { days: 999, nextYear: new Date().getFullYear(), originYear: 0 };
+  const [originYear, month, day] = isoDate.split('-').map(Number);
   const now = new Date();
   const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let next = new Date(now.getFullYear(), month - 1, day);
+  let nextYear = now.getFullYear();
+  let next = new Date(nextYear, month - 1, day);
   if (next < todayMid) {
-    next = new Date(now.getFullYear() + 1, month - 1, day);
+    nextYear += 1;
+    next = new Date(nextYear, month - 1, day);
   }
-  return Math.round((next.getTime() - todayMid.getTime()) / (1000 * 60 * 60 * 24));
+  const days = Math.round((next.getTime() - todayMid.getTime()) / (1000 * 60 * 60 * 24));
+  return { days, nextYear, originYear };
+}
+
+function getDaysUntilNextOccurrence(isoDate) {
+  return getNextOccurrenceInfo(isoDate).days;
+}
+
+function formatOrdinal(num) {
+  const mod100 = num % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${num}th`;
+  const last = num % 10;
+  if (last === 1) return `${num}st`;
+  if (last === 2) return `${num}nd`;
+  if (last === 3) return `${num}rd`;
+  return `${num}th`;
+}
+
+function getReminderMilestone(isoDate, type = 'Birthday') {
+  if (!isoDate) return { turning: 0, label: '' };
+  const { days, nextYear, originYear } = getNextOccurrenceInfo(isoDate);
+  const turning = nextYear - originYear;
+  if (!originYear || turning < 1 || turning > 130) {
+    return { turning: 0, label: '' };
+  }
+  if (type === 'Birthday') {
+    return {
+      turning,
+      label: days === 0 ? `Turning ${turning} today!` : `Turning ${turning}`
+    };
+  }
+  if (type === 'Anniversary') {
+    return {
+      turning,
+      label: days === 0 ? `${formatOrdinal(turning)} Anniversary today!` : `${formatOrdinal(turning)} Anniversary`
+    };
+  }
+  return {
+    turning,
+    label: `${turning} ${turning === 1 ? 'year' : 'years'}`
+  };
 }
 
 function formatCountdown(days) {
@@ -728,6 +770,8 @@ function renderHome() {
       .map((r, idx) => {
         const dm = getDayMonthParts(r.date);
         const days = getDaysUntilNextOccurrence(r.date);
+        const milestone = getReminderMilestone(r.date, r.type);
+        const subText = milestone.label ? `${formatCountdown(days)} · ${milestone.label}` : formatCountdown(days);
         return `
           <div class="date-row">
             <div class="date-badge-sq ${tints[idx % tints.length]}">
@@ -736,7 +780,7 @@ function renderHome() {
             </div>
             <div class="date-row-info">
               <strong>${escapeHtml(r.title)}</strong>
-              <span>${formatCountdown(days)}</span>
+              <span>${escapeHtml(subText)}</span>
             </div>
             <span style="color:#B69B8A; font-size:15px;">${icons[r.type] || '✦'}</span>
           </div>
@@ -1081,13 +1125,19 @@ function renderReminders() {
   grid.innerHTML = sorted
     .map((r) => {
       const days = getDaysUntilNextOccurrence(r.date);
+      const milestone = getReminderMilestone(r.date, r.type);
+      const typeIcon = r.type === 'Birthday' ? '🎂' : r.type === 'Anniversary' ? '♡' : '✦';
       return `
         <article class="reminder-card" style="display:flex; flex-direction:column;">
-          <span class="countdown-badge ${days <= 7 ? 'soon' : ''}">${formatCountdown(days)}</span>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <span class="countdown-badge ${days <= 7 ? 'soon' : ''}" style="margin-bottom:0;">${formatCountdown(days)}</span>
+            ${milestone.label ? `<span class="tag-chip">${typeIcon} ${escapeHtml(milestone.label)}</span>` : ''}
+          </div>
           <h3 style="font-family:var(--font-display); font-size:20px;">${escapeHtml(r.title)}</h3>
           <p class="memory-date-sub" style="margin-bottom:8px;">${escapeHtml(r.type)} · ${formatReadableDate(r.date)}</p>
           <p class="diary-text" style="margin-bottom:12px;">${escapeHtml(r.note || 'No gift notes added.')}</p>
-          <div style="margin-top:auto;">
+          <div style="margin-top:auto; display:flex; gap:14px;">
+            <button type="button" class="mini-link" data-edit-reminder="${r.id}">Edit</button>
             <button type="button" class="mini-link danger" data-delete-reminder="${r.id}">Remove</button>
           </div>
         </article>
@@ -1363,6 +1413,46 @@ function openJournalPinModal() {
     removeBtn.classList.add('hidden');
   }
   openModal('journalPinModal');
+}
+
+function updateReminderAgePreview() {
+  const preview = document.getElementById('reminderAgePreview');
+  const dateVal = document.getElementById('reminderDate').value;
+  const typeVal = document.getElementById('reminderType').value;
+  if (!dateVal) {
+    preview.textContent = typeVal === 'Birthday'
+      ? 'Tip: Enter their birth year to calculate what age they are turning.'
+      : '';
+    return;
+  }
+  const milestone = getReminderMilestone(dateVal, typeVal);
+  const days = getDaysUntilNextOccurrence(dateVal);
+  if (milestone.label) {
+    preview.textContent = `${typeVal === 'Birthday' ? '🎂' : '✦'} ${milestone.label} (${formatCountdown(days)})`;
+  } else {
+    preview.textContent = `${formatCountdown(days)}`;
+  }
+}
+
+function openCreateReminderModal() {
+  document.getElementById('reminderForm').reset();
+  document.getElementById('reminderEditId').value = '';
+  document.getElementById('reminderModalTitle').textContent = 'Add special date';
+  updateReminderAgePreview();
+  openModal('reminderModal');
+}
+
+function openEditReminderModal(reminderId) {
+  const r = state.reminders.find((item) => item.id === reminderId);
+  if (!r) return;
+  document.getElementById('reminderEditId').value = r.id;
+  document.getElementById('reminderTitle').value = r.title;
+  document.getElementById('reminderType').value = r.type || 'Birthday';
+  document.getElementById('reminderDate').value = r.date;
+  document.getElementById('reminderNote').value = r.note || '';
+  document.getElementById('reminderModalTitle').textContent = 'Edit special date';
+  updateReminderAgePreview();
+  openModal('reminderModal');
 }
 
 function openCreateMemoryModal(defaultCapsuleMode = false) {
@@ -2505,10 +2595,10 @@ function setupEvents() {
     document.getElementById('albumForm').reset();
     openModal('albumModal');
   });
-  document.getElementById('newReminderBtn').addEventListener('click', () => {
-    document.getElementById('reminderForm').reset();
-    openModal('reminderModal');
-  });
+  document.getElementById('newReminderBtn').addEventListener('click', openCreateReminderModal);
+  document.getElementById('reminderDate').addEventListener('input', updateReminderAgePreview);
+  document.getElementById('reminderDate').addEventListener('change', updateReminderAgePreview);
+  document.getElementById('reminderType').addEventListener('change', updateReminderAgePreview);
   document.getElementById('newDocBtn').addEventListener('click', () => {
     document.getElementById('docForm').reset();
     openModal('docModal');
@@ -2760,23 +2850,34 @@ function setupEvents() {
     }
   });
 
-  // Reminder submit
+  // Reminder submit (Create & Edit)
   document.getElementById('reminderForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const editId = document.getElementById('reminderEditId').value;
+    const payload = {
+      title: document.getElementById('reminderTitle').value.trim(),
+      type: document.getElementById('reminderType').value,
+      date: document.getElementById('reminderDate').value,
+      note: document.getElementById('reminderNote').value.trim()
+    };
     try {
-      const { reminder } = await apiRequest('/api/reminders', {
-        method: 'POST',
-        body: {
-          title: document.getElementById('reminderTitle').value.trim(),
-          type: document.getElementById('reminderType').value,
-          date: document.getElementById('reminderDate').value,
-          note: document.getElementById('reminderNote').value.trim()
-        }
-      });
-      state.reminders.push(reminder);
+      if (editId) {
+        const { reminder } = await apiRequest(`/api/reminders/${editId}`, {
+          method: 'PUT',
+          body: payload
+        });
+        state.reminders = state.reminders.map((r) => (r.id === editId ? reminder : r));
+        showToast('Special date updated.');
+      } else {
+        const { reminder } = await apiRequest('/api/reminders', {
+          method: 'POST',
+          body: payload
+        });
+        state.reminders.push(reminder);
+        showToast('Special date saved.');
+      }
       closeModal('reminderModal');
       renderAll();
-      showToast('Special date saved.');
     } catch (err) {
       showToast(err.message);
     }
@@ -3169,6 +3270,11 @@ function setupEvents() {
         showToast(err.message);
       }
       return;
+    }
+
+    const editRemBtn = e.target.closest('[data-edit-reminder]');
+    if (editRemBtn) {
+      return openEditReminderModal(editRemBtn.dataset.editReminder);
     }
 
     const delRemBtn = e.target.closest('[data-delete-reminder]');
