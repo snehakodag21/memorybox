@@ -3109,3 +3109,81 @@ body.dark-theme .polaroid-taped {
   color: #2A2521;
   background: #FFFFFF;
 }
+
+/* Retro Photo Booth Camera */
+.booth-modal-card {
+  max-width: 540px;
+}
+
+.booth-viewfinder {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #1B1512;
+  border: 2px solid var(--line);
+  margin-bottom: 12px;
+}
+
+.booth-viewfinder video,
+.booth-viewfinder img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.booth-viewfinder video.mirrored {
+  transform: scaleX(-1);
+}
+
+.booth-date-preview {
+  position: absolute;
+  bottom: 12px;
+  right: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #FFB454;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.78);
+  pointer-events: none;
+}
+
+.booth-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+  color: #F6ECE2;
+  font-size: 13px;
+  background: rgba(27, 21, 18, 0.92);
+}
+
+.booth-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.booth-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.booth-stamp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}

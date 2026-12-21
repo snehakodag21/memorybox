@@ -283,6 +283,9 @@ function closeModal(modalId) {
   if (modalId === 'memoryDetailModal') {
     stopMemoryMediaPlayback();
   }
+  if (modalId === 'photoBoothModal') {
+    stopPhotoBoothCamera();
+  }
   const el = document.getElementById(modalId);
   if (el) el.classList.add('hidden');
   if (currentUser && history.state?.modal === modalId) {
@@ -1817,6 +1820,152 @@ function closeMemoryMovie() {
   document.body.style.overflow = '';
 }
 
+const BOOTH_FILTERS = {
+  warm: 'contrast(1.06) saturate(1.18) sepia(0.22) brightness(1.03)',
+  sepia: 'sepia(0.86) contrast(1.08) brightness(0.98)',
+  bw: 'grayscale(1) contrast(1.2) brightness(1.02)',
+  pastel: 'contrast(0.94) saturate(0.95) brightness(1.08) sepia(0.12)',
+  normal: 'none'
+};
+
+const boothState = {
+  stream: null,
+  facingMode: 'user',
+  filter: 'warm',
+  capturedDataUrl: '',
+  fromMemoryModal: false
+};
+
+function getBoothDateStampText() {
+  const now = new Date();
+  const mon = now.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+  const day = pad2(now.getDate());
+  const yr = String(now.getFullYear()).slice(-2);
+  return `${mon} ${day} '${yr}`;
+}
+
+function stopPhotoBoothCamera() {
+  if (boothState.stream) {
+    boothState.stream.getTracks().forEach((track) => track.stop());
+    boothState.stream = null;
+  }
+  const video = document.getElementById('boothVideo');
+  if (video) video.srcObject = null;
+}
+
+function applyBoothViewfinderFilter() {
+  const video = document.getElementById('boothVideo');
+  const stampEl = document.getElementById('boothDatePreview');
+  const showStamp = document.getElementById('boothDateStampToggle').checked;
+  if (video) {
+    video.style.filter = BOOTH_FILTERS[boothState.filter] || 'none';
+    video.classList.toggle('mirrored', boothState.facingMode === 'user');
+  }
+  if (stampEl) {
+    stampEl.textContent = getBoothDateStampText();
+    stampEl.classList.toggle('hidden', !showStamp);
+  }
+}
+
+async function startPhotoBoothCamera() {
+  stopPhotoBoothCamera();
+  const video = document.getElementById('boothVideo');
+  const capturedImg = document.getElementById('boothCapturedImg');
+  const errBox = document.getElementById('boothErrorMsg');
+
+  boothState.capturedDataUrl = '';
+  errBox.classList.add('hidden');
+  capturedImg.classList.add('hidden');
+  video.classList.remove('hidden');
+  document.getElementById('boothLiveActions').classList.remove('hidden');
+  document.getElementById('boothCapturedActions').classList.add('hidden');
+  applyBoothViewfinderFilter();
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    errBox.textContent = 'Camera capture is not supported in this browser. Try Chrome, Edge, or Safari over HTTPS.';
+    errBox.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: boothState.facingMode, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
+    boothState.stream = stream;
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+  } catch {
+    errBox.textContent = 'Camera permission denied or no camera found. Please allow camera access and try again.';
+    errBox.classList.remove('hidden');
+  }
+}
+
+function openPhotoBooth({ fromMemoryModal = false } = {}) {
+  boothState.fromMemoryModal = fromMemoryModal;
+  openModal('photoBoothModal');
+  startPhotoBoothCamera();
+}
+
+function snapPhotoBoothPicture() {
+  const video = document.getElementById('boothVideo');
+  if (!boothState.stream || !video.videoWidth) {
+    return showToast('Camera is not ready yet.');
+  }
+
+  const maxDim = 1280;
+  const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+  const w = Math.max(1, Math.round(video.videoWidth * scale));
+  const h = Math.max(1, Math.round(video.videoHeight * scale));
+
+  const canvas = document.getElementById('boothCaptureCanvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  ctx.save();
+  ctx.filter = BOOTH_FILTERS[boothState.filter] || 'none';
+  if (boothState.facingMode === 'user') {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, 0, 0, w, h);
+  ctx.restore();
+
+  // Soft vintage film vignette
+  const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.72);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(30,18,10,0.22)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Instant Polaroid retro date stamp
+  if (document.getElementById('boothDateStampToggle').checked) {
+    const stampText = getBoothDateStampText();
+    const fontSize = Math.max(18, Math.round(w * 0.028));
+    ctx.save();
+    ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textAlign = 'right';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#FFB454';
+    ctx.fillText(stampText, w - Math.round(w * 0.03), h - Math.round(h * 0.035));
+    ctx.restore();
+  }
+
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+  boothState.capturedDataUrl = dataUrl;
+  stopPhotoBoothCamera();
+
+  const capturedImg = document.getElementById('boothCapturedImg');
+  capturedImg.src = dataUrl;
+  capturedImg.classList.remove('hidden');
+  video.classList.add('hidden');
+  document.getElementById('boothDatePreview').classList.add('hidden');
+  document.getElementById('boothLiveActions').classList.add('hidden');
+  document.getElementById('boothCapturedActions').classList.remove('hidden');
+}
+
 function openMemoryDetail(memoryId) {
   stopMemoryMediaPlayback();
   const mem = state.memories.find((m) => m.id === memoryId);
@@ -2093,6 +2242,7 @@ function setupEvents() {
   // Support browser / phone Back & Forward buttons cleanly
   window.addEventListener('popstate', (e) => {
     stopMemoryMediaPlayback();
+    stopPhotoBoothCamera();
     if (!document.getElementById('memoryMovieOverlay').classList.contains('hidden')) {
       closeMemoryMovie();
     }
@@ -2133,8 +2283,10 @@ function setupEvents() {
     }
   });
 
-  // Open creation modals, Memory Jar & Movie triggers
+  // Open creation modals, Memory Jar, Movie & Photo Booth triggers
   document.getElementById('memoryJarBtn').addEventListener('click', openMemoryJar);
+  document.getElementById('memoriesBoothBtn').addEventListener('click', () => openPhotoBooth({ fromMemoryModal: false }));
+  document.getElementById('modalOpenBoothBtn').addEventListener('click', () => openPhotoBooth({ fromMemoryModal: true }));
   document.getElementById('homeMovieBtn').addEventListener('click', () => {
     const list = state.memories.filter((m) => !m.unlockDate && !m.isLocked);
     openMemoryMovie(list, 'MEMORYBOX HIGHLIGHTS');
@@ -2768,6 +2920,47 @@ function setupEvents() {
     }
     if (e.key === 'ArrowLeft') document.getElementById('moviePrevBtn').click();
     if (e.key === 'ArrowRight') document.getElementById('movieNextBtn').click();
+  });
+
+  // Retro Photo Booth Camera controls
+  document.getElementById('closePhotoBoothBtn').addEventListener('click', () => closeModal('photoBoothModal'));
+  document.getElementById('cancelPhotoBoothBtn').addEventListener('click', () => closeModal('photoBoothModal'));
+  document.querySelectorAll('[data-booth-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      boothState.filter = btn.dataset.boothFilter || 'warm';
+      document.querySelectorAll('[data-booth-filter]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      applyBoothViewfinderFilter();
+    });
+  });
+  document.getElementById('boothDateStampToggle').addEventListener('change', applyBoothViewfinderFilter);
+  document.getElementById('boothFlipBtn').addEventListener('click', () => {
+    boothState.facingMode = boothState.facingMode === 'user' ? 'environment' : 'user';
+    startPhotoBoothCamera();
+  });
+  document.getElementById('boothSnapBtn').addEventListener('click', snapPhotoBoothPicture);
+  document.getElementById('boothRetakeBtn').addEventListener('click', startPhotoBoothCamera);
+  document.getElementById('boothDownloadBtn').addEventListener('click', () => {
+    if (!boothState.capturedDataUrl) return;
+    const link = document.createElement('a');
+    link.download = `memorybox-booth-${Date.now()}.jpg`;
+    link.href = boothState.capturedDataUrl;
+    link.click();
+    showToast('Vintage photo saved!');
+  });
+  document.getElementById('boothUseBtn').addEventListener('click', () => {
+    const snapped = boothState.capturedDataUrl;
+    if (!snapped) return;
+    stopPhotoBoothCamera();
+    document.getElementById('photoBoothModal').classList.add('hidden');
+    if (!boothState.fromMemoryModal) {
+      openCreateMemoryModal(false);
+    }
+    pendingCoverPhotoDataUrl = snapped;
+    document.getElementById('memoryPhotoUrl').value = '';
+    setModalPhotoPreview(snapped, 'retro-photo-booth.jpg');
+    showToast('Vintage photo added to your memory!');
   });
 
   // Polaroid Keepsake PNG download

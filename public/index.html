@@ -278,6 +278,7 @@
               <h2 class="section-serif-title">All saved memories</h2>
             </div>
             <div class="subpage-actions">
+              <button type="button" class="pill-outline-btn" id="memoriesBoothBtn">📸 Photo Booth</button>
               <button type="button" class="pill-outline-btn" id="memoriesMovieBtn">🎞 Play Movie</button>
               <button type="button" class="btn-plum btn-pill" id="memoriesAddBtn">+ Add a memory</button>
             </div>
@@ -570,6 +571,9 @@
         </button>
         <input type="file" id="memoryPhotoFile" accept="image/*" class="hidden" />
         <p id="memoryFileName" class="file-name-caption hidden"></p>
+        <div style="display:flex; justify-content:center; margin-top:8px;">
+          <button type="button" class="pill-outline-btn" id="modalOpenBoothBtn">📸 Snap with Retro Photo Booth</button>
+        </div>
       </div>
 
       <div class="modal-fields">
@@ -1026,6 +1030,55 @@
       <button type="button" class="movie-pill-btn" id="moviePickMusicBtn">🎵 Choose MP3</button>
       <input type="file" id="movieMusicFile" accept="audio/*" class="hidden" />
       <audio id="movieAudioEl" loop class="hidden"></audio>
+    </div>
+  </div>
+
+  <!-- MODAL: RETRO PHOTO BOOTH CAMERA -->
+  <div class="modal-backdrop hidden" id="photoBoothModal">
+    <div class="modal-card modal-reference booth-modal-card">
+      <div class="modal-head-ref" style="margin-bottom:12px;">
+        <div>
+          <p class="eyebrow-rose">VINTAGE FILM CAMERA 📸</p>
+          <h3 class="modal-serif-title">Retro Photo Booth</h3>
+        </div>
+        <button type="button" class="round-close-btn" id="closePhotoBoothBtn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="booth-viewfinder" id="boothViewfinder">
+        <video id="boothVideo" autoplay playsinline muted></video>
+        <img id="boothCapturedImg" class="hidden" alt="Captured vintage photo" />
+        <span class="booth-date-preview" id="boothDatePreview">DEC 21 '26</span>
+        <div class="booth-error hidden" id="boothErrorMsg"></div>
+      </div>
+
+      <div class="booth-filter-row" id="boothFilterRow">
+        <button type="button" class="pill-outline-btn active" data-booth-filter="warm">Warm Film</button>
+        <button type="button" class="pill-outline-btn" data-booth-filter="sepia">Sepia</button>
+        <button type="button" class="pill-outline-btn" data-booth-filter="bw">B&amp;W</button>
+        <button type="button" class="pill-outline-btn" data-booth-filter="pastel">Soft Pastel</button>
+        <button type="button" class="pill-outline-btn" data-booth-filter="normal">Natural</button>
+      </div>
+
+      <div class="booth-options-row">
+        <label class="booth-stamp-toggle">
+          <input type="checkbox" id="boothDateStampToggle" checked />
+          <span>Polaroid date stamp</span>
+        </label>
+        <button type="button" class="pill-outline-btn" id="boothFlipBtn">🔄 Flip Camera</button>
+      </div>
+
+      <div class="modal-actions-row" id="boothLiveActions">
+        <button type="button" class="btn-outline-rect" id="cancelPhotoBoothBtn">Cancel</button>
+        <button type="button" class="btn-plum-rect" id="boothSnapBtn">📸 Snap Photo</button>
+      </div>
+
+      <div class="modal-actions-row hidden" id="boothCapturedActions">
+        <button type="button" class="btn-outline-rect" id="boothRetakeBtn">🔄 Retake</button>
+        <button type="button" class="btn-outline-rect" id="boothDownloadBtn">⬇ Save</button>
+        <button type="button" class="btn-plum-rect" id="boothUseBtn">✓ Use in Memory</button>
+      </div>
+
+      <canvas id="boothCaptureCanvas" class="hidden"></canvas>
     </div>
   </div>
 
