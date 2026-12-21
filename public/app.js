@@ -112,12 +112,19 @@ async function apiRequest(url, options = {}) {
     if (res.status === 401 && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/signup')) {
       showAuthGate();
     }
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
 
 // ---------- Auth UI Flow ----------
+
+function hideBootSplash() {
+  const splash = document.getElementById('bootSplash');
+  if (splash) splash.classList.add('hidden');
+}
 
 function showAuthError(msg) {
   const box = document.getElementById('authError');
@@ -132,6 +139,7 @@ function showAuthError(msg) {
 
 function showAuthGate() {
   currentUser = null;
+  hideBootSplash();
   closeMobileSidebar();
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authGate').classList.remove('hidden');
@@ -158,6 +166,7 @@ function showAppForUser(user) {
   document.getElementById('sidebarAvatarInitial').textContent = initial;
   document.getElementById('topbarAvatarBtn').textContent = initial;
 
+  hideBootSplash();
   document.getElementById('authGate').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
   showAuthError('');
@@ -170,8 +179,7 @@ function showAppForUser(user) {
   switchView(initialView, { pushHistory: false });
 }
 
-async function loadArchiveFromServer() {
-  const data = await apiRequest('/api/archive');
+function applyArchivePayload(data) {
   state = {
     memories: data.memories || [],
     albums: data.albums || [],
@@ -182,16 +190,41 @@ async function loadArchiveFromServer() {
     reminders: data.reminders || [],
     documents: data.documents || []
   };
+}
+
+async function loadArchiveFromServer() {
+  const data = await apiRequest('/api/archive');
+  applyArchivePayload(data);
   renderAll();
 }
 
-async function checkSessionAndStart() {
+async function checkSessionAndStart(attempt = 1) {
+  const splash = document.getElementById('bootSplash');
+  const splashText = document.getElementById('bootSplashText');
+  const retryBtn = document.getElementById('bootRetryBtn');
+  if (splash) splash.classList.remove('hidden');
+  if (retryBtn) retryBtn.classList.add('hidden');
+  if (splashText) {
+    splashText.textContent = attempt > 1 ? 'Waking up MemoryBox server…' : 'Opening your MemoryBox…';
+  }
+
   try {
-    const { user } = await apiRequest('/api/auth/me');
+    const [{ user }, archiveData] = await Promise.all([
+      apiRequest('/api/auth/me'),
+      apiRequest('/api/archive')
+    ]);
+    applyArchivePayload(archiveData);
     showAppForUser(user);
-    await loadArchiveFromServer();
-  } catch {
-    showAuthGate();
+  } catch (err) {
+    if (err && err.status === 401) {
+      return showAuthGate();
+    }
+    if (attempt < 2) {
+      setTimeout(() => checkSessionAndStart(attempt + 1), 1500);
+      return;
+    }
+    if (splashText) splashText.textContent = 'Could not connect right now. Check your connection or tap Retry.';
+    if (retryBtn) retryBtn.classList.remove('hidden');
   }
 }
 
@@ -2192,6 +2225,7 @@ function setupEvents() {
     document.getElementById('sidebarBackdrop').classList.remove('hidden');
     document.body.classList.add('sidebar-open');
   });
+  document.getElementById('bootRetryBtn').addEventListener('click', () => checkSessionAndStart(1));
   document.getElementById('mobileCloseBtn').addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
 

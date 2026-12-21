@@ -9,11 +9,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261221" />
 </head>
 <body>
+  <!-- BOOT LOADING SPLASH (prevents login/empty flash while refreshing) -->
+  <div class="boot-splash" id="bootSplash">
+    <div class="boot-splash-card">
+      <img src="assets/logo.jpg" alt="MemoryBox" class="boot-splash-logo" />
+      <p id="bootSplashText">Opening your MemoryBox…</p>
+      <button type="button" class="pill-outline-btn hidden" id="bootRetryBtn">Retry</button>
+    </div>
+  </div>
+
   <!-- AUTHENTICATION GATE (Sign In / Create Account) -->
-  <div class="auth-gate" id="authGate">
+  <div class="auth-gate hidden" id="authGate">
     <div class="auth-card">
       <div class="auth-logo-wrap">
         <img src="assets/logo.jpg" alt="MemoryBox — Save, Relive, Cherish" class="auth-logo" />
@@ -1085,6 +1094,6 @@
   <!-- Toast -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261221"></script>
 </body>
 </html>

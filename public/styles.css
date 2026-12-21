@@ -3193,3 +3193,33 @@ body.dark-theme .polaroid-taped {
   color: var(--ink);
   cursor: pointer;
 }
+
+/* Smooth Refresh Boot Splash */
+.boot-splash {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--paper);
+}
+
+.boot-splash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.boot-splash-logo {
+  width: 170px;
+  height: auto;
+  border-radius: 16px;
+  mix-blend-mode: multiply;
+}
+
+body.dark-theme .boot-splash-logo {
+  mix-blend-mode: normal;
+}
