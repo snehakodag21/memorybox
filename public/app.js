@@ -132,6 +132,7 @@ function showAuthError(msg) {
 
 function showAuthGate() {
   currentUser = null;
+  closeMobileSidebar();
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authGate').classList.remove('hidden');
 }
@@ -292,6 +293,7 @@ function closeModal(modalId) {
 function closeMobileSidebar() {
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarBackdrop').classList.add('hidden');
+  document.body.classList.remove('sidebar-open');
 }
 
 // ---------- Render Functions ----------
@@ -1768,6 +1770,7 @@ function setupEvents() {
   document.getElementById('mobileMenuBtn').addEventListener('click', () => {
     document.getElementById('sidebar').classList.add('open');
     document.getElementById('sidebarBackdrop').classList.remove('hidden');
+    document.body.classList.add('sidebar-open');
   });
   document.getElementById('mobileCloseBtn').addEventListener('click', closeMobileSidebar);
   document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
