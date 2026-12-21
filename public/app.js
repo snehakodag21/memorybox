@@ -1591,37 +1591,10 @@ function openMemoryDetail(memoryId) {
 
   let soundtrackHtml = '';
   const playable = parsePlayableSong(mem.songUrl);
-  if (playable || mem.songTitle) {
-    let playerBlock = '';
-    if (playable && playable.type === 'youtube') {
-      playerBlock = `
-        <iframe class="detail-embed-frame" src="${escapeHtml(playable.embedUrl)}" allow="autoplay; encrypted-media" allowfullscreen title="Memory song player"></iframe>
-      `;
-    } else if (playable && playable.type === 'spotify') {
-      playerBlock = `
-        <iframe class="detail-embed-frame spotify" src="${escapeHtml(playable.embedUrl)}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="Memory song player"></iframe>
-      `;
-    } else if (playable && playable.type === 'audio') {
-      playerBlock = `
-        <audio id="detailAudioPlayer" class="detail-audio-player" src="${escapeHtml(playable.safeUrl)}" controls autoplay playsinline></audio>
-      `;
-    }
-
-    soundtrackHtml = `
-      <div class="detail-soundtrack-wrap">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-          <div class="detail-soundtrack-meta">
-            <span class="detail-soundtrack-icon" aria-hidden="true">🎵</span>
-            <div style="min-width:0;">
-              <p class="detail-soundtrack-label">${playable ? 'Playing Memory Song' : 'Memory Song'}</p>
-              <p class="detail-soundtrack-name">${escapeHtml(mem.songTitle || 'Memory Soundtrack')}</p>
-            </div>
-          </div>
-          ${playable ? `<a href="${escapeHtml(playable.safeUrl)}" target="_blank" rel="noopener noreferrer" class="pill-outline-btn" style="flex-shrink:0;">Open ↗</a>` : ''}
-        </div>
-        ${playerBlock}
-      </div>
-    `;
+  if (playable && playable.type === 'youtube') {
+    soundtrackHtml = `<iframe class="bg-song-player" src="${escapeHtml(playable.embedUrl)}" allow="autoplay; encrypted-media" title="Background song"></iframe>`;
+  } else if (playable && playable.type === 'audio') {
+    soundtrackHtml = `<audio id="detailAudioPlayer" class="bg-song-player" src="${escapeHtml(playable.safeUrl)}" autoplay playsinline></audio>`;
   }
 
   document.getElementById('memoryDetailBody').innerHTML = `

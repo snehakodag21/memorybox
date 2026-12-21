@@ -2819,3 +2819,14 @@ body.dark-theme .polaroid-taped {
 .detail-embed-frame.spotify {
   height: 80px;
 }
+
+.bg-song-player {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: none;
+}
