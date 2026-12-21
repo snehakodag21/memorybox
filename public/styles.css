@@ -2791,3 +2791,31 @@ body.dark-theme .polaroid-taped {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.detail-soundtrack-wrap {
+  margin-bottom: 14px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: var(--sand-quote);
+  border: 1px solid var(--line);
+}
+
+.detail-audio-player {
+  width: 100%;
+  height: 38px;
+  margin-top: 10px;
+  border-radius: 10px;
+}
+
+.detail-embed-frame {
+  width: 100%;
+  height: 180px;
+  margin-top: 10px;
+  border: none;
+  border-radius: 12px;
+  display: block;
+}
+
+.detail-embed-frame.spotify {
+  height: 80px;
+}

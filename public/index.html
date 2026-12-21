@@ -610,12 +610,17 @@
         </div>
 
         <div class="form-row-2">
-          <label class="field-label">🎵 Song / Soundtrack (optional)
+          <label class="field-label">🎵 Song name (optional)
             <input type="text" id="memorySongTitle" class="field-input" maxlength="140" placeholder="e.g., Yellow — Coldplay" />
           </label>
-          <label class="field-label">Song link (Spotify / YouTube)
-            <input type="url" id="memorySongUrl" class="field-input" placeholder="https://open.spotify.com/..." />
+          <label class="field-label">Audio / YouTube / Spotify link
+            <input type="url" id="memorySongUrl" class="field-input" placeholder="Paste link or upload MP3 below" />
           </label>
+        </div>
+        <div class="note-photos-bar" style="margin-top:-2px; margin-bottom:10px;">
+          <button type="button" class="pill-outline-btn" id="memoryAudioTrigger">🎵 Upload song / audio (auto-plays)</button>
+          <span class="note-photos-hint" id="memoryAudioStatus">MP3, M4A, or WAV auto-plays when you open this memory</span>
+          <input type="file" id="memoryAudioFile" accept="audio/*" class="hidden" />
         </div>
 
         <div class="field-label">A note about this moment *

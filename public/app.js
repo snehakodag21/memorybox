@@ -264,7 +264,24 @@ function openModal(modalId) {
   }
 }
 
+function stopMemoryMediaPlayback() {
+  const detailBody = document.getElementById('memoryDetailBody');
+  if (!detailBody) return;
+  detailBody.querySelectorAll('audio, video').forEach((mediaEl) => {
+    mediaEl.pause();
+    mediaEl.removeAttribute('src');
+    mediaEl.load();
+  });
+  detailBody.querySelectorAll('iframe').forEach((frame) => {
+    frame.src = 'about:blank';
+    frame.remove();
+  });
+}
+
 function closeModal(modalId) {
+  if (modalId === 'memoryDetailModal') {
+    stopMemoryMediaPlayback();
+  }
   const el = document.getElementById(modalId);
   if (el) el.classList.add('hidden');
   if (currentUser && history.state?.modal === modalId) {
@@ -391,8 +408,6 @@ function renderMemoryCardHtml(mem, extraTag = '') {
     ? `<span class="capsule-unlocked-pill">🔓 Unlocked ${formatReadableDate(mem.unlockDate)}</span>`
     : '';
   const videoPill = mem.video ? `<span class="memory-video-pill">🎬 Video</span>` : '';
-  const songLabel = mem.songTitle || (mem.songUrl ? 'Soundtrack attached' : '');
-  const songPill = songLabel ? `<span class="memory-song-tag">🎵 ${escapeHtml(songLabel)}</span>` : '';
 
   return `
     <article class="memory-card-ref">
@@ -411,7 +426,6 @@ function renderMemoryCardHtml(mem, extraTag = '') {
           <button type="button" class="fav-heart-btn ${favClass}" data-fav-memory="${mem.id}" aria-label="Toggle favourite">${favIcon}</button>
         </div>
         <p class="memory-note-snippet">${escapeHtml(mem.story)}</p>
-        ${songPill}
         <div class="memory-card-footer">
           <button type="button" class="mini-link" data-edit-memory="${mem.id}">Edit</button>
           <button type="button" class="mini-link danger" data-delete-memory="${mem.id}">Delete</button>
@@ -1113,17 +1127,23 @@ function setVideoPreview(prefix, videoUrl, statusText = '') {
   }
 }
 
-async function uploadVideoToCloudinary(file, statusEl) {
+async function uploadMediaToCloudinary(file, statusEl, { kind = 'video', maxMb = 60 } = {}) {
   if (!file) return '';
-  if (!file.type.startsWith('video/')) {
-    throw new Error('Please choose a video file (MP4, WebM, or MOV).');
+  const isAudio = kind === 'audio';
+  const expectedPrefix = isAudio ? 'audio/' : 'video/';
+  if (!file.type.startsWith(expectedPrefix)) {
+    throw new Error(
+      isAudio
+        ? 'Please choose an audio file (MP3, M4A, WAV, or OGG).'
+        : 'Please choose a video file (MP4, WebM, or MOV).'
+    );
   }
-  const maxBytes = 60 * 1024 * 1024;
+  const maxBytes = maxMb * 1024 * 1024;
   if (file.size > maxBytes) {
-    throw new Error('Video clip is larger than 60 MB. Please trim it to a shorter clip.');
+    throw new Error(`${isAudio ? 'Audio' : 'Video'} file is larger than ${maxMb} MB. Please choose a smaller file.`);
   }
 
-  statusEl.textContent = 'Preparing upload...';
+  statusEl.textContent = `Preparing ${isAudio ? 'song' : 'video'} upload...`;
   const sig = await apiRequest('/api/media/signature', { method: 'POST' });
 
   const formData = new FormData();
@@ -1135,12 +1155,12 @@ async function uploadVideoToCloudinary(file, statusEl) {
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/video/upload`);
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/auto/upload`);
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
         const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
-        statusEl.textContent = `Uploading video... ${pct}%`;
+        statusEl.textContent = `Uploading ${isAudio ? 'song' : 'video'}... ${pct}%`;
       }
     };
 
@@ -1150,14 +1170,14 @@ async function uploadVideoToCloudinary(file, statusEl) {
         if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
           resolve(data.secure_url);
         } else {
-          reject(new Error((data.error && data.error.message) || 'Video upload failed on Cloudinary.'));
+          reject(new Error((data.error && data.error.message) || 'Upload failed on Cloudinary.'));
         }
       } catch {
         reject(new Error('Unexpected response from Cloudinary.'));
       }
     };
 
-    xhr.onerror = () => reject(new Error('Network error while uploading video.'));
+    xhr.onerror = () => reject(new Error('Network error while uploading file.'));
     xhr.send(formData);
   });
 }
@@ -1310,6 +1330,7 @@ function openCreateMemoryModal(defaultCapsuleMode = false) {
   pendingMemoryVideoUrl = '';
   setModalPhotoPreview('');
   setVideoPreview('memory', '');
+  document.getElementById('memoryAudioStatus').textContent = 'MP3, M4A, or WAV auto-plays when you open this memory';
   pendingNotePhotos = [];
   renderNotePhotosPreview();
   if (defaultCapsuleMode) {
@@ -1344,6 +1365,9 @@ function openEditMemoryModal(memoryId) {
   document.getElementById('memoryPhotoFile').value = '';
   document.getElementById('memorySongTitle').value = mem.songTitle || '';
   document.getElementById('memorySongUrl').value = mem.songUrl || '';
+  document.getElementById('memoryAudioStatus').textContent = mem.songUrl
+    ? 'Song attached (upload a new audio file to replace)'
+    : 'MP3, M4A, or WAV auto-plays when you open this memory';
   pendingCoverPhotoDataUrl = '';
   pendingMemoryVideoUrl = mem.video || '';
   setModalPhotoPreview(mem.photo || '');
@@ -1466,18 +1490,11 @@ function drawKeepsakeCanvas(mem) {
 
     ctx.fillStyle = '#7C6D63';
     ctx.font = '500 20px "DM Sans", sans-serif';
-    ctx.fillText(formatReadableDate(mem.date), W / 2, 790);
-
-    if (mem.songTitle) {
-      const cleanSong = mem.songTitle.length > 36 ? `${mem.songTitle.slice(0, 34)}…` : mem.songTitle;
-      ctx.fillStyle = '#664435';
-      ctx.font = '500 18px "DM Sans", sans-serif';
-      ctx.fillText(`♪ ${cleanSong}`, W / 2, 825);
-    }
+    ctx.fillText(formatReadableDate(mem.date), W / 2, 795);
 
     ctx.fillStyle = '#A08C7E';
     ctx.font = 'italic 21px Georgia, serif';
-    ctx.fillText('— MemoryBox —', W / 2, 868);
+    ctx.fillText('— MemoryBox —', W / 2, 855);
   };
 
   drawFrameAndText(null);
@@ -1500,7 +1517,35 @@ function openKeepsakeModal(memoryId) {
   openModal('keepsakeModal');
 }
 
+function parsePlayableSong(rawUrl) {
+  const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : '';
+  if (!safeUrl) return null;
+
+  const ytMatch = safeUrl.match(
+    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,15})/i
+  );
+  if (ytMatch) {
+    return {
+      type: 'youtube',
+      safeUrl,
+      embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(ytMatch[1])}?autoplay=1&rel=0`
+    };
+  }
+
+  const spMatch = safeUrl.match(/open\.spotify\.com\/(track|album|playlist|episode)\/([A-Za-z0-9]+)/i);
+  if (spMatch) {
+    return {
+      type: 'spotify',
+      safeUrl,
+      embedUrl: `https://open.spotify.com/embed/${spMatch[1].toLowerCase()}/${encodeURIComponent(spMatch[2])}?utm_source=generator`
+    };
+  }
+
+  return { type: 'audio', safeUrl };
+}
+
 function openMemoryDetail(memoryId) {
+  stopMemoryMediaPlayback();
   const mem = state.memories.find((m) => m.id === memoryId);
   if (!mem) return;
   const album = state.albums.find((a) => a.id === mem.albumId);
@@ -1512,7 +1557,7 @@ function openMemoryDetail(memoryId) {
     const sealedParts = [];
     if (sealedCount > 0) sealedParts.push(`${sealedCount} attached photo(s)`);
     if (mem.hasVideo) sealedParts.push('1 attached video');
-    if (mem.hasSong) sealedParts.push('1 soundtrack');
+    if (mem.hasSong) sealedParts.push('1 song');
     const sealedLabel = sealedParts.length > 0 ? `and ${sealedParts.join(' & ')} ` : '';
     document.getElementById('memoryDetailBody').innerHTML = `
       <div class="capsule-seal-cover" style="border-radius:18px; margin-bottom:16px;">
@@ -1545,23 +1590,36 @@ function openMemoryDetail(memoryId) {
     : '';
 
   let soundtrackHtml = '';
-  if (mem.songTitle || mem.songUrl) {
-    const safeUrl = mem.songUrl && /^https?:\/\//i.test(mem.songUrl) ? mem.songUrl : '';
-    const linkLabel = /spotify\.com/i.test(safeUrl)
-      ? 'Spotify ↗'
-      : /(youtube\.com|youtu\.be)/i.test(safeUrl)
-        ? 'YouTube ↗'
-        : 'Listen ↗';
+  const playable = parsePlayableSong(mem.songUrl);
+  if (playable || mem.songTitle) {
+    let playerBlock = '';
+    if (playable && playable.type === 'youtube') {
+      playerBlock = `
+        <iframe class="detail-embed-frame" src="${escapeHtml(playable.embedUrl)}" allow="autoplay; encrypted-media" allowfullscreen title="Memory song player"></iframe>
+      `;
+    } else if (playable && playable.type === 'spotify') {
+      playerBlock = `
+        <iframe class="detail-embed-frame spotify" src="${escapeHtml(playable.embedUrl)}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="Memory song player"></iframe>
+      `;
+    } else if (playable && playable.type === 'audio') {
+      playerBlock = `
+        <audio id="detailAudioPlayer" class="detail-audio-player" src="${escapeHtml(playable.safeUrl)}" controls autoplay playsinline></audio>
+      `;
+    }
+
     soundtrackHtml = `
-      <div class="detail-soundtrack-card">
-        <div class="detail-soundtrack-meta">
-          <span class="detail-soundtrack-icon" aria-hidden="true">🎵</span>
-          <div style="min-width:0;">
-            <p class="detail-soundtrack-label">Memory Soundtrack</p>
-            <p class="detail-soundtrack-name">${escapeHtml(mem.songTitle || 'Saved track')}</p>
+      <div class="detail-soundtrack-wrap">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <div class="detail-soundtrack-meta">
+            <span class="detail-soundtrack-icon" aria-hidden="true">🎵</span>
+            <div style="min-width:0;">
+              <p class="detail-soundtrack-label">${playable ? 'Playing Memory Song' : 'Memory Song'}</p>
+              <p class="detail-soundtrack-name">${escapeHtml(mem.songTitle || 'Memory Soundtrack')}</p>
+            </div>
           </div>
+          ${playable ? `<a href="${escapeHtml(playable.safeUrl)}" target="_blank" rel="noopener noreferrer" class="pill-outline-btn" style="flex-shrink:0;">Open ↗</a>` : ''}
         </div>
-        ${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="pill-outline-btn" style="flex-shrink:0;">${linkLabel}</a>` : ''}
+        ${playerBlock}
       </div>
     `;
   }
@@ -1582,6 +1640,11 @@ function openMemoryDetail(memoryId) {
     </div>
   `;
   openModal('memoryDetailModal');
+
+  const audioPlayer = document.getElementById('detailAudioPlayer');
+  if (audioPlayer) {
+    audioPlayer.play().catch(() => {});
+  }
 }
 
 // ---------- Event Listeners ----------
@@ -1782,6 +1845,7 @@ function setupEvents() {
 
   // Support browser / phone Back & Forward buttons cleanly
   window.addEventListener('popstate', (e) => {
+    stopMemoryMediaPlayback();
     document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((el) => {
       el.classList.add('hidden');
     });
@@ -2041,6 +2105,33 @@ function setupEvents() {
     e.target.value = '';
   });
 
+  // Song / audio file upload (Cloudinary) for Memory autoplay
+  document.getElementById('memoryAudioTrigger').addEventListener('click', () => {
+    document.getElementById('memoryAudioFile').click();
+  });
+  document.getElementById('memoryAudioFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById('memoryAudioStatus');
+    activeVideoUploads += 1;
+    try {
+      const url = await uploadMediaToCloudinary(file, statusEl, { kind: 'audio', maxMb: 25 });
+      document.getElementById('memorySongUrl').value = url;
+      const titleEl = document.getElementById('memorySongTitle');
+      if (!titleEl.value.trim()) {
+        titleEl.value = file.name.replace(/\.[^.]+$/, '');
+      }
+      statusEl.textContent = `Ready to autoplay: ${file.name}`;
+      showToast('Song uploaded! It will play automatically when you open this memory.');
+    } catch (err) {
+      statusEl.textContent = err.message;
+      showToast(err.message);
+    } finally {
+      activeVideoUploads = Math.max(0, activeVideoUploads - 1);
+      e.target.value = '';
+    }
+  });
+
   // Short video uploads (Cloudinary) for Memory & Journal modals
   document.getElementById('memoryVideoTrigger').addEventListener('click', () => {
     document.getElementById('memoryVideoFile').click();
@@ -2056,7 +2147,7 @@ function setupEvents() {
     const statusEl = document.getElementById('memoryVideoStatus');
     activeVideoUploads += 1;
     try {
-      const url = await uploadVideoToCloudinary(file, statusEl);
+      const url = await uploadMediaToCloudinary(file, statusEl, { kind: 'video', maxMb: 60 });
       pendingMemoryVideoUrl = url;
       setVideoPreview('memory', url, `Uploaded: ${file.name}`);
       showToast('Video clip uploaded!');
@@ -2084,7 +2175,7 @@ function setupEvents() {
     const statusEl = document.getElementById('diaryVideoStatus');
     activeVideoUploads += 1;
     try {
-      const url = await uploadVideoToCloudinary(file, statusEl);
+      const url = await uploadMediaToCloudinary(file, statusEl, { kind: 'video', maxMb: 60 });
       pendingDiaryVideoUrl = url;
       setVideoPreview('diary', url, `Uploaded: ${file.name}`);
       showToast('Video clip uploaded!');
@@ -2102,7 +2193,7 @@ function setupEvents() {
   document.getElementById('memoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (activeVideoUploads > 0) {
-      return showToast('Please wait for your video clip to finish uploading.');
+      return showToast('Please wait for your media file to finish uploading.');
     }
     const editId = document.getElementById('memoryEditId').value;
     const existing = state.memories.find((m) => m.id === editId);
