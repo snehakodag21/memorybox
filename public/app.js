@@ -1475,14 +1475,14 @@ function drawKeepsakeCanvas(mem) {
     ctx.save();
     drawRoundedRectPath(ctx, px, py, pw, ph, 10);
     ctx.clip();
+    ctx.fillStyle = '#F5ECE2';
+    ctx.fillRect(px, py, pw, ph);
     if (imgOrNull) {
-      const scale = Math.max(pw / imgOrNull.width, ph / imgOrNull.height);
+      const scale = Math.min(pw / imgOrNull.width, ph / imgOrNull.height);
       const dw = imgOrNull.width * scale;
       const dh = imgOrNull.height * scale;
       ctx.drawImage(imgOrNull, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh);
     } else {
-      ctx.fillStyle = '#F5ECE2';
-      ctx.fillRect(px, py, pw, ph);
       ctx.fillStyle = '#664435';
       ctx.font = 'italic 34px Georgia, serif';
       ctx.textAlign = 'center';

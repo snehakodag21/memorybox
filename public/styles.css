@@ -1934,11 +1934,15 @@ body.dark-theme .upload-dropzone {
 }
 
 .detail-body img {
-  width: 100%;
-  max-height: 340px;
-  object-fit: cover;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 62vh;
+  height: auto;
+  object-fit: contain;
   border-radius: 16px;
-  margin-bottom: 14px;
+  margin: 0 auto 14px;
+  background: var(--paper);
 }
 
 .empty-state {
@@ -2127,8 +2131,9 @@ body.dark-theme .upload-dropzone {
 
 .detail-photos-grid img {
   width: 100%;
-  height: 140px;
-  object-fit: cover;
+  height: 170px;
+  object-fit: contain;
+  background: var(--paper);
   border-radius: 12px;
   margin-bottom: 0;
   border: 1px solid var(--line);
@@ -2192,8 +2197,9 @@ body.dark-theme .upload-dropzone {
 
 .diary-photos-grid img {
   width: 100%;
-  height: 145px;
-  object-fit: cover;
+  height: 170px;
+  object-fit: contain;
+  background: var(--paper);
   border-radius: 12px;
   border: 1px solid var(--line);
   display: block;
@@ -3017,7 +3023,7 @@ body.dark-theme .polaroid-taped {
 .movie-photo-wrap img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   animation: kenBurnsSlow 6s ease-out forwards;
 }
