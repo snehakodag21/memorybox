@@ -3484,7 +3484,73 @@ function setupEvents() {
   });
 }
 
+// ---------- PWA (Installable Phone / Desktop App) ----------
+
+let deferredInstallPrompt = null;
+
+function updateInstallAppUi() {
+  const statusEl = document.getElementById('installAppStatus');
+  const btn = document.getElementById('installAppBtn');
+  if (!statusEl || !btn) return;
+
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (isStandalone) {
+    statusEl.textContent = 'MemoryBox is running in full-screen app mode!';
+    btn.textContent = '✓ Installed';
+    btn.disabled = true;
+    return;
+  }
+
+  if (deferredInstallPrompt) {
+    statusEl.textContent = 'Ready to install on your Home Screen with its own MemoryBox icon.';
+    btn.textContent = '📱 Install App';
+  }
+}
+
+function setupPwa() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updateInstallAppUi();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updateInstallAppUi();
+    showToast('MemoryBox installed on your Home Screen!');
+  });
+
+  const installBtn = document.getElementById('installAppBtn');
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+        deferredInstallPrompt = null;
+        updateInstallAppUi();
+        if (choice.outcome === 'accepted') {
+          showToast('Installing MemoryBox...');
+        }
+      } else {
+        const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        showToast(
+          isIos
+            ? 'On iPhone/iPad: tap Share (□↑) at the bottom of Safari, then "Add to Home Screen".'
+            : 'Open browser menu (⋮) and tap "Install app" or "Add to Home screen".'
+        );
+      }
+    });
+  }
+
+  updateInstallAppUi();
+}
+
 // ---------- Init ----------
 
 setupEvents();
+setupPwa();
 checkSessionAndStart();

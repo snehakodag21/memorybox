@@ -35,7 +35,10 @@ const publicDir = path.join(__dirname, 'public');
 app.use(
   express.static(publicDir, {
     setHeaders(res, filePath) {
-      if (/\.(html|css|js)$/i.test(filePath)) {
+      if (/\.webmanifest$/i.test(filePath)) {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      }
+      if (/\.(html|css|js|webmanifest)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       }
     }
