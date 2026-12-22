@@ -805,6 +805,16 @@
         <label class="field-label">Gift idea / note
           <input type="text" id="reminderNote" class="field-input" placeholder="e.g., Loves handmade frames" />
         </label>
+        <div class="field-label">Photo (optional)
+          <div class="note-photos-bar" style="margin-top:4px;">
+            <button type="button" class="pill-outline-btn" id="reminderPhotoTrigger">📷 Choose photo</button>
+            <button type="button" class="mini-link danger hidden" id="removeReminderPhotoBtn">× Remove</button>
+            <input type="file" id="reminderPhotoFile" accept="image/*" class="hidden" />
+          </div>
+          <div class="reminder-modal-preview-wrap hidden" id="reminderPhotoPreviewWrap">
+            <img id="reminderPhotoPreview" class="reminder-modal-preview" alt="Special date preview" />
+          </div>
+        </div>
       </div>
       <div class="modal-actions-row">
         <button type="button" class="btn-outline-rect" data-close-modal="reminderModal">Cancel</button>
@@ -1114,6 +1124,6 @@
   <!-- Toast -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261221-5"></script>
+  <script src="app.js?v=20261222"></script>
 </body>
 </html>

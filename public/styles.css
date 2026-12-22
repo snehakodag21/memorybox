@@ -3241,3 +3241,43 @@ body.dark-theme .boot-splash-logo {
   display: inline-block;
   flex-shrink: 0;
 }
+
+/* Special Date Photos */
+.reminder-modal-preview-wrap {
+  margin-top: 8px;
+}
+
+.reminder-modal-preview {
+  width: 84px;
+  height: 84px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  display: block;
+}
+
+.reminder-card-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.reminder-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+  cursor: zoom-in;
+}
+
+.date-row-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}

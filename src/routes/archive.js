@@ -436,7 +436,7 @@ router.delete('/diary/:id', async (req, res, next) => {
 // ---- Reminders ----
 router.post('/reminders', async (req, res, next) => {
   try {
-    const { title, type, date, birthDate, note } = req.body || {};
+    const { title, type, date, birthDate, photo, note } = req.body || {};
     if (!title || !date) {
       return res.status(400).json({ error: 'Title and date are required.' });
     }
@@ -450,6 +450,7 @@ router.post('/reminders', async (req, res, next) => {
       type: type || 'Birthday',
       date,
       birthDate: cleanBirthDate,
+      photo: typeof photo === 'string' ? photo : '',
       note: note || ''
     });
     res.status(201).json({ reminder: formatDoc(created) });
@@ -461,7 +462,7 @@ router.post('/reminders', async (req, res, next) => {
 router.put('/reminders/:id', async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid reminder ID.' });
-    const { title, type, date, birthDate, note } = req.body || {};
+    const { title, type, date, birthDate, photo, note } = req.body || {};
     if (!title || !date) {
       return res.status(400).json({ error: 'Title and date are required.' });
     }
@@ -469,17 +470,19 @@ router.put('/reminders/:id', async (req, res, next) => {
     if (cleanBirthDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanBirthDate)) {
       return res.status(400).json({ error: 'Invalid date of birth format.' });
     }
+    const updateSet = {
+      title,
+      type: type || 'Birthday',
+      date,
+      birthDate: cleanBirthDate,
+      note: note || ''
+    };
+    if (typeof photo === 'string') {
+      updateSet.photo = photo;
+    }
     const updated = await Reminder.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
-      {
-        $set: {
-          title,
-          type: type || 'Birthday',
-          date,
-          birthDate: cleanBirthDate,
-          note: note || ''
-        }
-      },
+      { $set: updateSet },
       { new: true, runValidators: true }
     );
     if (!updated) return res.status(404).json({ error: 'Reminder not found.' });

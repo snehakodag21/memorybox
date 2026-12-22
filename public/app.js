@@ -774,6 +774,9 @@ function renderHome() {
         const days = getDaysUntilNextOccurrence(r.date);
         const milestone = getReminderMilestone(r.date, r.type, r.birthDate);
         const subText = milestone.label ? `${formatCountdown(days)} · ${milestone.label}` : formatCountdown(days);
+        const rightVisual = r.photo
+          ? `<img class="date-row-avatar" src="${escapeHtml(r.photo)}" alt="${escapeHtml(r.title)}" loading="lazy" />`
+          : `<span style="color:#B69B8A; font-size:15px;">${icons[r.type] || '✦'}</span>`;
         return `
           <div class="date-row">
             <div class="date-badge-sq ${tints[idx % tints.length]}">
@@ -784,7 +787,7 @@ function renderHome() {
               <strong>${escapeHtml(r.title)}</strong>
               <span>${escapeHtml(subText)}</span>
             </div>
-            <span style="color:#B69B8A; font-size:15px;">${icons[r.type] || '✦'}</span>
+            ${rightVisual}
           </div>
         `;
       })
@@ -1133,14 +1136,22 @@ function renderReminders() {
       const milestone = getReminderMilestone(r.date, r.type, r.birthDate);
       const typeIcon = r.type === 'Birthday' ? '🎂' : r.type === 'Anniversary' ? '♡' : '✦';
       const dobNote = r.birthDate ? ` · Born ${formatReadableDate(r.birthDate)}` : '';
+      const photoAvatarHtml = r.photo
+        ? `<img class="reminder-avatar" src="${escapeHtml(r.photo)}" alt="${escapeHtml(r.title)}" loading="lazy" data-reminder-photo-id="${r.id}" />`
+        : '';
       return `
         <article class="reminder-card" style="display:flex; flex-direction:column;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
             <span class="countdown-badge ${days <= 7 ? 'soon' : ''}" style="margin-bottom:0;">${formatCountdown(days)}</span>
             ${milestone.label ? `<span class="tag-chip">${typeIcon} ${escapeHtml(milestone.label)}</span>` : ''}
           </div>
-          <h3 style="font-family:var(--font-display); font-size:20px;">${escapeHtml(r.title)}</h3>
-          <p class="memory-date-sub" style="margin-bottom:8px;">${escapeHtml(r.type)} · ${formatReadableDate(r.date)}${escapeHtml(dobNote)}</p>
+          <div class="reminder-card-profile">
+            ${photoAvatarHtml}
+            <div style="min-width:0; flex:1;">
+              <h3 style="font-family:var(--font-display); font-size:20px;">${escapeHtml(r.title)}</h3>
+              <p class="memory-date-sub" style="margin-bottom:0;">${escapeHtml(r.type)} · ${formatReadableDate(r.date)}${escapeHtml(dobNote)}</p>
+            </div>
+          </div>
           <p class="diary-text" style="margin-bottom:12px;">${escapeHtml(r.note || 'No gift notes added.')}</p>
           <div style="margin-top:auto; display:flex; gap:14px;">
             <button type="button" class="mini-link" data-edit-reminder="${r.id}">Edit</button>
@@ -1448,10 +1459,30 @@ function updateReminderAgePreview() {
   }
 }
 
+let pendingReminderPhotoDataUrl = '';
+
+function setReminderPhotoPreview(src) {
+  pendingReminderPhotoDataUrl = src || '';
+  const wrap = document.getElementById('reminderPhotoPreviewWrap');
+  const img = document.getElementById('reminderPhotoPreview');
+  const removeBtn = document.getElementById('removeReminderPhotoBtn');
+  if (src) {
+    img.src = src;
+    wrap.classList.remove('hidden');
+    removeBtn.classList.remove('hidden');
+  } else {
+    img.removeAttribute('src');
+    wrap.classList.add('hidden');
+    removeBtn.classList.add('hidden');
+  }
+}
+
 function openCreateReminderModal() {
   document.getElementById('reminderForm').reset();
   document.getElementById('reminderEditId').value = '';
   document.getElementById('reminderBirthDate').value = '';
+  document.getElementById('reminderPhotoFile').value = '';
+  setReminderPhotoPreview('');
   document.getElementById('reminderModalTitle').textContent = 'Add special date';
   updateReminderAgePreview();
   openModal('reminderModal');
@@ -1466,6 +1497,8 @@ function openEditReminderModal(reminderId) {
   document.getElementById('reminderDate').value = r.date;
   document.getElementById('reminderBirthDate').value = r.birthDate || '';
   document.getElementById('reminderNote').value = r.note || '';
+  document.getElementById('reminderPhotoFile').value = '';
+  setReminderPhotoPreview(r.photo || '');
   document.getElementById('reminderModalTitle').textContent = 'Edit special date';
   updateReminderAgePreview();
   openModal('reminderModal');
@@ -2696,6 +2729,24 @@ function setupEvents() {
   document.getElementById('reminderBirthDate').addEventListener('input', updateReminderAgePreview);
   document.getElementById('reminderBirthDate').addEventListener('change', updateReminderAgePreview);
   document.getElementById('reminderType').addEventListener('change', updateReminderAgePreview);
+  document.getElementById('reminderPhotoTrigger').addEventListener('click', () => {
+    document.getElementById('reminderPhotoFile').click();
+  });
+  document.getElementById('removeReminderPhotoBtn').addEventListener('click', () => {
+    document.getElementById('reminderPhotoFile').value = '';
+    setReminderPhotoPreview('');
+  });
+  document.getElementById('reminderPhotoFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageAsDataUrl(file, 900);
+      setReminderPhotoPreview(dataUrl);
+    } catch (err) {
+      showToast(err.message);
+      e.target.value = '';
+    }
+  });
   document.getElementById('newDocBtn').addEventListener('click', () => {
     document.getElementById('docForm').reset();
     openModal('docModal');
@@ -2967,6 +3018,7 @@ function setupEvents() {
       type: document.getElementById('reminderType').value,
       date: document.getElementById('reminderDate').value,
       birthDate: document.getElementById('reminderBirthDate').value,
+      photo: pendingReminderPhotoDataUrl,
       note: document.getElementById('reminderNote').value.trim()
     };
     try {
@@ -3269,6 +3321,15 @@ function setupEvents() {
       const entry = state.diary.find((d) => d.id === diaryPhotoEl.dataset.diaryPhotoEntry);
       if (entry && Array.isArray(entry.photos)) {
         return openLightbox(entry.photos, Number(diaryPhotoEl.dataset.photoIndex || 0));
+      }
+      return;
+    }
+
+    const remPhotoEl = e.target.closest('[data-reminder-photo-id]');
+    if (remPhotoEl) {
+      const rem = state.reminders.find((r) => r.id === remPhotoEl.dataset.reminderPhotoId);
+      if (rem && rem.photo) {
+        return openLightbox([rem.photo], 0);
       }
       return;
     }
